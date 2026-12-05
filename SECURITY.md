@@ -58,18 +58,22 @@ This document summarizes the security controls implemented for the Color Vision 
 
 ## 3. Required Manual Actions (Before Deploying)
 
-1. **Rotate Compromised Credentials Immediately:**
-   - Revoke/delete the Gmail App Password that was previously hardcoded in `app.py` and generate a new Gmail App Password.
+1. **Rotate / Configure SMTP & Secret Credentials:**
+   - Revoke/delete the Gmail App Password that was previously hardcoded in `app.py` (even if switching to Brevo).
+   - If using **Brevo**, copy your Brevo SMTP login (`SMTP_USER`), Brevo SMTP key (`OTP_SENDER_PASSWORD`), and verified sender email (`OTP_SENDER_EMAIL`), with `SMTP_HOST=smtp-relay.brevo.com` and `SMTP_PORT=587`.
    - Generate a fresh `SECRET_KEY`:
      ```bash
      python -c "import secrets; print(secrets.token_hex(32))"
      ```
 2. **Configure Local Environment (for local testing):**
-   - Copy `.env.example` to `.env` (never commit `.env`) and fill in `SECRET_KEY`, `OTP_SENDER_EMAIL`, and `OTP_SENDER_PASSWORD`.
+   - Copy `.env.example` to `.env` (never commit `.env`) and fill in `SECRET_KEY`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `OTP_SENDER_EMAIL`, and `OTP_SENDER_PASSWORD`.
 3. **Configure Render Environment Variables:**
    - `SECRET_KEY` = newly generated 64-char hex secret
-   - `OTP_SENDER_EMAIL` = sender email address
-   - `OTP_SENDER_PASSWORD` = newly rotated Gmail App Password
+   - `SMTP_HOST` = `smtp-relay.brevo.com` (or `smtp.gmail.com`)
+   - `SMTP_PORT` = `587`
+   - `SMTP_USER` = your Brevo SMTP login (omit for Gmail)
+   - `OTP_SENDER_EMAIL` = verified sender email address
+   - `OTP_SENDER_PASSWORD` = Brevo SMTP key (or newly rotated Gmail App Password)
    - `FLASK_ENV` = `production`
    - `SESSION_COOKIE_SECURE` = `1`
    - (Optional) `CBDS_DB_PATH` = `/var/data/test_results.db` (if using a Render Persistent Disk)

@@ -674,3 +674,42 @@ def test_proxyfix_active_in_render_production():
         text=True,
     )
     assert proc.returncode == 0, proc.stderr
+
+
+def test_send_otp_uses_configured_brevo_smtp(monkeypatch):
+    monkeypatch.setattr(app_module, "SMTP_HOST", "smtp-relay.brevo.com")
+    monkeypatch.setattr(app_module, "SMTP_PORT", 587)
+    monkeypatch.setattr(app_module, "SMTP_USER", "brevo-login@smtp-brevo.com")
+    monkeypatch.setattr(app_module, "OTP_SENDER_EMAIL", "verified@example.com")
+    monkeypatch.setattr(app_module, "OTP_SENDER_PASSWORD", "brevo-smtp-key")
+
+    calls = {}
+
+    class DummySMTP:
+        def __init__(self, host, port, timeout=None):
+            calls["init"] = (host, port, timeout)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def starttls(self):
+            calls["starttls"] = True
+
+        def login(self, user, password):
+            calls["login"] = (user, password)
+
+        def sendmail(self, from_addr, to_addr, msg):
+            calls["sendmail"] = (from_addr, to_addr, "123456" in msg)
+
+    with patch.object(app_module.smtplib, "SMTP", DummySMTP):
+        ok, err = app_module._send_otp_email("user@example.com", "123456")
+
+    assert ok is True
+    assert err == ""
+    assert calls["init"] == ("smtp-relay.brevo.com", 587, 15)
+    assert calls["starttls"] is True
+    assert calls["login"] == ("brevo-login@smtp-brevo.com", "brevo-smtp-key")
+    assert calls["sendmail"] == ("verified@example.com", "user@example.com", True)

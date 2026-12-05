@@ -78,6 +78,14 @@ if SECRET_KEY in _INSECURE_PLACEHOLDER_SECRETS or len(SECRET_KEY) < 16:
 
 OTP_SENDER_EMAIL = _require_env("OTP_SENDER_EMAIL")
 OTP_SENDER_PASSWORD = _require_env("OTP_SENDER_PASSWORD")
+SMTP_HOST = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip() or "smtp.gmail.com"
+try:
+    SMTP_PORT = int(os.environ.get("SMTP_PORT", "587").strip() or "587")
+except ValueError as exc:
+    raise RuntimeError("SMTP_PORT must be a valid integer port.") from exc
+if not (1 <= SMTP_PORT <= 65535):
+    raise RuntimeError("SMTP_PORT must be between 1 and 65535.")
+SMTP_USER = os.environ.get("SMTP_USER", "").strip() or OTP_SENDER_EMAIL
 
 # ---------------------------------------------------------------------------
 # Flask application & security configuration
@@ -343,7 +351,7 @@ def _handle_payload_too_large(exc):
 # ---------------------------------------------------------------------------
 def _send_otp_email(recipient_email: str, otp_code: str) -> tuple[bool, str]:
     """
-    Send an OTP email using Gmail SMTP.
+    Send an OTP email via configured SMTP (Brevo, Gmail, or compatible relay).
 
     Returns (True, "") on success or (False, generic_error_msg) on failure.
     """
@@ -373,9 +381,9 @@ def _send_otp_email(recipient_email: str, otp_code: str) -> tuple[bool, str]:
         message["To"] = recipient_email
         message.attach(MIMEText(html_body, "html"))
 
-        with smtplib.SMTP("smtp.gmail.com", 587, timeout=15) as server:
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
             server.starttls()
-            server.login(OTP_SENDER_EMAIL, OTP_SENDER_PASSWORD)
+            server.login(SMTP_USER, OTP_SENDER_PASSWORD)
             server.sendmail(OTP_SENDER_EMAIL, recipient_email, message.as_string())
 
         logger.info("OTP email dispatched for %s", _mask_email(recipient_email))
