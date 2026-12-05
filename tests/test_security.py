@@ -1,0 +1,615 @@
+import base64
+import json
+import os
+import re
+import subprocess
+import sys
+import zlib
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+# Set required env vars before importing app
+os.environ.setdefault(
+    "SECRET_KEY", "test-only-secret-key-at-least-32-characters-long"
+)
+os.environ.setdefault("OTP_SENDER_EMAIL", "test-sender@example.com")
+os.environ.setdefault("OTP_SENDER_PASSWORD", "test-only-app-password")
+os.environ["FLASK_ENV"] = "development"
+os.environ["SESSION_COOKIE_SECURE"] = "0"
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+import app as app_module  # noqa: E402
+
+
+@pytest.fixture()
+def client(tmp_path):
+    """Provide an isolated Flask test client with a fresh SQLite DB per test."""
+    db_file = tmp_path / "test_isolated.db"
+    app_module.app.config["DB_PATH"] = str(db_file)
+    app_module.app.config["TESTING"] = True
+    app_module.init_db()
+    app_module.limiter.reset()
+    yield app_module.app.test_client()
+
+
+def _extract_csrf(html_bytes: bytes) -> str:
+    html = html_bytes.decode("utf-8", errors="replace")
+    m = re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
+    if m:
+        return m.group(1)
+    m = re.search(r'<meta\s+name="csrf-token"\s+content="([^"]+)"', html)
+    if m:
+        return m.group(1)
+    raise AssertionError("CSRF token not found in HTML")
+
+
+def _decode_flask_cookie(cookie_value: str) -> dict:
+    """Decode the payload of a Flask session cookie (without secret key)."""
+    compressed = False
+    payload = cookie_value
+    if payload.startswith("."):
+        compressed = True
+        payload = payload[1:]
+    data_b64 = payload.split(".")[0]
+    padded = data_b64 + "=" * (-len(data_b64) % 4)
+    raw = base64.urlsafe_b64decode(padded)
+    if compressed:
+        raw = zlib.decompress(raw)
+    return json.loads(raw.decode("utf-8"))
+
+
+def _register_and_login(client, username, email, password="StrongPassword123!"):
+    signup_page = client.get("/signup")
+    csrf = _extract_csrf(signup_page.data)
+
+    captured_otps = []
+
+    def fake_send(recipient, otp_code):
+        captured_otps.append((recipient, otp_code))
+        return True, ""
+
+    with patch.object(app_module, "_send_otp_email", side_effect=fake_send):
+        resp = client.post(
+            "/send-otp",
+            json={"email": email},
+            headers={"X-CSRFToken": csrf},
+        )
+        assert resp.status_code == 200
+        assert resp.get_json()["ok"] is True
+
+    assert len(captured_otps) == 1
+    otp_code = captured_otps[0][1]
+
+    resp = client.post(
+        "/verify-otp",
+        json={"email": email, "otp": otp_code},
+        headers={"X-CSRFToken": csrf},
+    )
+    assert resp.status_code == 200
+    token = resp.get_json()["token"]
+
+    resp = client.post(
+        "/signup",
+        data={
+            "csrf_token": csrf,
+            "name": f"User {username}",
+            "username": username,
+            "email": email,
+            "age": "28",
+            "gender": "Prefer not to say",
+            "password": password,
+            "password2": password,
+            "otp_token": token,
+        },
+        follow_redirects=False,
+    )
+    assert resp.status_code == 302
+
+    login_page = client.get("/login")
+    login_csrf = _extract_csrf(login_page.data)
+    resp = client.post(
+        "/login",
+        data={
+            "csrf_token": login_csrf,
+            "login_identity": username,
+            "password": password,
+        },
+        follow_redirects=False,
+    )
+    assert resp.status_code == 302
+
+
+# ---------------------------------------------------------------------------
+# Security attack tests (Phase 3)
+# ---------------------------------------------------------------------------
+def test_fail_fast_missing_secrets(tmp_path):
+    env = os.environ.copy()
+    env.pop("SECRET_KEY", None)
+    env.pop("OTP_SENDER_PASSWORD", None)
+    env["FLASK_ENV"] = "production"
+    proc = subprocess.run(
+        [sys.executable, "-c", "import app"],
+        cwd=str(ROOT_DIR),
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode != 0
+    assert "Missing required environment variable" in proc.stderr
+
+
+def test_csrf_less_post_rejected(client):
+    assert client.post("/login", data={"login_identity": "a", "password": "b"}).status_code == 400
+    assert client.post("/send-otp", json={"email": "a@example.com"}).status_code == 400
+    assert client.post("/verify-otp", json={"email": "a@example.com", "otp": "123456"}).status_code == 400
+    assert client.post("/send-reset-otp", json={"email": "a@example.com"}).status_code == 400
+    assert client.post("/submit-d15", data={"disc_order": "[]"}).status_code == 400
+    assert client.post("/ishihara-submit", data={"answersJson": "[]"}).status_code == 400
+    assert client.post("/submit-mosaic", data={"mosaicAnswersJson": "[]"}).status_code == 400
+    # Logout is POST-only and requires CSRF
+    assert client.get("/logout").status_code == 405
+    assert client.post("/logout").status_code == 400
+
+
+def test_idor_user_a_cannot_access_user_b_report_or_pdf(client):
+    _register_and_login(client, "alice", "alice@example.com")
+    test_page = client.get("/test")
+    csrf = _extract_csrf(test_page.data)
+    answers = [{"plateId": p["id"], "userAnswer": p["normal_answer"]} for p in app_module.ISHIHARA_PLATES[:10]]
+    res = client.post(
+        "/ishihara-submit",
+        data={"csrf_token": csrf, "answersJson": json.dumps(answers)},
+        follow_redirects=False,
+    )
+    assert res.status_code == 302
+
+    with app_module.get_db() as conn:
+        alice_report_id = conn.execute("SELECT MAX(id) FROM test_results").fetchone()[0]
+
+    # Log out Alice
+    csrf_dash = _extract_csrf(client.get("/dashboard").data)
+    client.post("/logout", data={"csrf_token": csrf_dash})
+
+    # Unauthenticated visitor gets 404 on Alice's report
+    assert client.get(f"/report/{alice_report_id}").status_code == 404
+
+    # Register & log in Bob
+    _register_and_login(client, "bob", "bob@example.com")
+    assert client.get(f"/report/{alice_report_id}").status_code == 404
+    assert client.get(f"/download-ishihara-report?id={alice_report_id}").status_code == 404
+    assert client.get(f"/download-report?id={alice_report_id}").status_code == 404
+    assert client.get(f"/download-mosaic-report?id={alice_report_id}").status_code == 404
+
+    bob_csrf = _extract_csrf(client.get("/reports").data)
+    del_resp = client.post(
+        f"/reports/{alice_report_id}/delete",
+        data={"csrf_token": bob_csrf, "password": "StrongPassword123!"},
+    )
+    assert del_resp.status_code == 404
+
+
+def test_otp_not_in_session_cookie_and_6th_wrong_attempt_rejected(client):
+    signup_page = client.get("/signup")
+    csrf = _extract_csrf(signup_page.data)
+
+    sent = []
+
+    def fake_send(recipient, otp_code):
+        sent.append(otp_code)
+        return True, ""
+
+    with patch.object(app_module, "_send_otp_email", side_effect=fake_send):
+        r = client.post(
+            "/send-otp",
+            json={"email": "cookiecheck@example.com"},
+            headers={"X-CSRFToken": csrf},
+        )
+        assert r.status_code == 200
+
+    real_otp = sent[0]
+    # Inspect session cookie payload — OTP must NOT be present
+    session_cookie = client.get_cookie("session")
+    assert session_cookie is not None
+    decoded = _decode_flask_cookie(session_cookie.value)
+    serialized = json.dumps(decoded)
+    assert real_otp not in serialized
+    assert "otp_data" not in decoded
+    assert "reset_otp_data" not in decoded
+
+    # 5 wrong attempts allowed; 5th exhausts, 6th (even with real code!) is rejected
+    wrong_otp = "000000" if real_otp != "000000" else "999999"
+    for i in range(5):
+        vr = client.post(
+            "/verify-otp",
+            json={"email": "cookiecheck@example.com", "otp": wrong_otp},
+            headers={"X-CSRFToken": csrf},
+        )
+        assert vr.get_json()["ok"] is False
+
+    # 6th attempt using the REAL OTP must still be rejected
+    sixth = client.post(
+        "/verify-otp",
+        json={"email": "cookiecheck@example.com", "otp": real_otp},
+        headers={"X-CSRFToken": csrf},
+    )
+    assert sixth.status_code in (400, 429)
+    assert sixth.get_json()["ok"] is False
+
+
+def test_otp_resend_cooldown(client):
+    csrf = _extract_csrf(client.get("/signup").data)
+    with patch.object(app_module, "_send_otp_email", return_value=(True, "")):
+        first = client.post(
+            "/send-otp",
+            json={"email": "cool@example.com"},
+            headers={"X-CSRFToken": csrf},
+        )
+        assert first.status_code == 200
+
+        second = client.post(
+            "/send-otp",
+            json={"email": "cool@example.com"},
+            headers={"X-CSRFToken": csrf},
+        )
+        assert second.status_code == 429
+        assert second.get_json()["ok"] is False
+
+
+def test_login_rate_limit_triggers(client):
+    csrf = _extract_csrf(client.get("/login").data)
+    statuses = []
+    for _ in range(12):
+        r = client.post(
+            "/login",
+            data={
+                "csrf_token": csrf,
+                "login_identity": "nonexistent",
+                "password": "WrongPassword123!",
+            },
+        )
+        statuses.append(r.status_code)
+    assert 429 in statuses
+
+
+def test_user_enumeration_identical_responses(client):
+    _register_and_login(client, "enumuser", "existing@example.com")
+    csrf_out = _extract_csrf(client.get("/dashboard").data)
+    client.post("/logout", data={"csrf_token": csrf_out})
+
+    # Clear signup OTP cooldown so we test anti-enumeration directly
+    with app_module.get_db() as conn:
+        conn.execute("DELETE FROM otp_codes")
+
+    csrf_signup = _extract_csrf(client.get("/signup").data)
+    with patch.object(app_module, "_send_otp_email", return_value=(True, "")):
+        r_exist = client.post(
+            "/send-otp",
+            json={"email": "existing@example.com"},
+            headers={"X-CSRFToken": csrf_signup},
+        )
+        r_new = client.post(
+            "/send-otp",
+            json={"email": "brandnew@example.com"},
+            headers={"X-CSRFToken": csrf_signup},
+        )
+    assert r_exist.status_code == r_new.status_code == 200
+    assert r_exist.get_json() == r_new.get_json()
+
+    csrf_reset = _extract_csrf(client.get("/forgot-password").data)
+    with patch.object(app_module, "_send_otp_email", return_value=(True, "")):
+        rr_exist = client.post(
+            "/send-reset-otp",
+            json={"email": "existing@example.com"},
+            headers={"X-CSRFToken": csrf_reset},
+        )
+        rr_none = client.post(
+            "/send-reset-otp",
+            json={"email": "nobody@example.com"},
+            headers={"X-CSRFToken": csrf_reset},
+        )
+    assert rr_exist.status_code == rr_none.status_code == 200
+    assert rr_exist.get_json() == rr_none.get_json()
+
+
+def test_test_email_route_removed(client):
+    assert client.get("/test-email").status_code == 404
+
+
+def test_security_headers_present(client):
+    resp = client.get("/")
+    assert resp.status_code == 200
+    csp = resp.headers.get("Content-Security-Policy", "")
+    assert "frame-ancestors 'none'" in csp
+    assert "script-src 'self' https://cdn.jsdelivr.net" in csp
+    assert "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
+    assert resp.headers.get("X-Frame-Options") == "DENY"
+    assert resp.headers.get("X-Content-Type-Options") == "nosniff"
+    assert resp.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+    assert "geolocation=()" in resp.headers.get("Permissions-Policy", "")
+
+    login_resp = client.get("/login")
+    assert "no-store" in login_resp.headers.get("Cache-Control", "")
+
+
+def test_malformed_json_returns_clean_400(client):
+    csrf = _extract_csrf(client.get("/signup").data)
+    for ep in ("/send-otp", "/verify-otp", "/send-reset-otp", "/verify-reset-otp"):
+        r = client.post(
+            ep,
+            data="{not-valid-json",
+            content_type="application/json",
+            headers={"X-CSRFToken": csrf},
+        )
+        assert r.status_code == 400
+        body = r.get_json()
+        assert body["ok"] is False
+
+        # Non-dict valid JSON must also return clean 400
+        r2 = client.post(
+            ep,
+            data="[1, 2, 3]",
+            content_type="application/json",
+            headers={"X-CSRFToken": csrf},
+        )
+        assert r2.status_code == 400
+        assert r2.get_json()["ok"] is False
+
+
+def test_server_side_scoring_ignores_client_tampering(client):
+    # 1. Ishihara ignores client normalScore=10 when submitted answers are wrong
+    csrf = _extract_csrf(client.get("/test").data)
+    wrong_answers = [{"plateId": p["id"], "userAnswer": "999"} for p in app_module.ISHIHARA_PLATES[:10]]
+    res = client.post(
+        "/ishihara-submit",
+        data={
+            "csrf_token": csrf,
+            "normalScore": "10",
+            "answersJson": json.dumps(wrong_answers),
+        },
+        follow_redirects=True,
+    )
+    assert res.status_code == 200
+    assert b"0 / 10" in res.data
+
+    # 2. Mosaic ignores client true_group & type tampering
+    m_csrf = _extract_csrf(client.get("/mosaic").data)
+    forged_rounds = []
+    for plate in app_module.MOSAIC_PLATES:
+        forged_rounds.append(
+            {
+                "id": plate["id"],
+                "type": "control",
+                "tiles": [
+                    {
+                        "color": t["color"],
+                        "true_group": 0,  # forged!
+                        "assigned_group": 0,
+                    }
+                    for t in plate["tiles"]
+                ],
+            }
+        )
+    m_res = client.post(
+        "/submit-mosaic",
+        data={"csrf_token": m_csrf, "mosaicAnswersJson": json.dumps(forged_rounds)},
+        follow_redirects=True,
+    )
+    assert m_res.status_code == 200
+    # Only 9 of 36 tiles per plate actually belong to group 0 -> 27 / 108, NOT 108 / 108
+    assert b"27 / 108" in m_res.data
+
+    # 3. D-15 rejects invalid cap permutation with 400
+    d_csrf = _extract_csrf(client.get("/d15").data)
+    bad_d15 = client.post(
+        "/submit-d15",
+        data={"csrf_token": d_csrf, "disc_order": json.dumps([0] * 16)},
+    )
+    assert bad_d15.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# End-to-end functional walkthrough (Phase 3)
+# ---------------------------------------------------------------------------
+def test_full_functional_walkthrough(client):
+    # 1. Public pages render
+    for path in ("/", "/about", "/dashboard", "/simulation", "/test", "/d15", "/mosaic"):
+        assert client.get(path).status_code == 200
+
+    # 2. Signup + Login
+    _register_and_login(client, "patient1", "patient1@example.com", "MySecurePass10!")
+
+    # 3. Ishihara test -> Result -> Report view -> PDF download
+    t_csrf = _extract_csrf(client.get("/test").data)
+    answers = [{"plateId": p["id"], "userAnswer": p["normal_answer"]} for p in app_module.ISHIHARA_PLATES[:10]]
+    assert client.post(
+        "/ishihara-submit",
+        data={"csrf_token": t_csrf, "answersJson": json.dumps(answers)},
+        follow_redirects=True,
+    ).status_code == 200
+    pdf1 = client.get("/download-ishihara-report")
+    assert pdf1.status_code == 200
+    assert pdf1.data.startswith(b"%PDF-")
+
+    # 4. D-15 test -> PDF download
+    d_csrf = _extract_csrf(client.get("/d15").data)
+    assert client.post(
+        "/submit-d15",
+        data={"csrf_token": d_csrf, "disc_order": json.dumps(list(range(16)))},
+        follow_redirects=True,
+    ).status_code == 200
+    pdf2 = client.get("/download-report")
+    assert pdf2.status_code == 200
+    assert pdf2.data.startswith(b"%PDF-")
+
+    # 5. Mosaic test -> PDF download
+    m_csrf = _extract_csrf(client.get("/mosaic").data)
+    rounds = [
+        {
+            "id": plate["id"],
+            "tiles": [{"color": t["color"], "assigned_group": t["true_group"]} for t in plate["tiles"]],
+        }
+        for plate in app_module.MOSAIC_PLATES
+    ]
+    assert client.post(
+        "/submit-mosaic",
+        data={"csrf_token": m_csrf, "mosaicAnswersJson": json.dumps(rounds)},
+        follow_redirects=True,
+    ).status_code == 200
+    pdf3 = client.get("/download-mosaic-report")
+    assert pdf3.status_code == 200
+    assert pdf3.data.startswith(b"%PDF-")
+
+    # 6. Reports list + report detail + delete single report
+    reports_resp = client.get("/reports")
+    assert reports_resp.status_code == 200
+    assert b"Ishihara" in reports_resp.data
+    with app_module.get_db() as conn:
+        ids = [r[0] for r in conn.execute("SELECT id FROM test_results ORDER BY id").fetchall()]
+    assert len(ids) == 3
+    assert client.get(f"/report/{ids[0]}").status_code == 200
+
+    del_csrf = _extract_csrf(reports_resp.data)
+    client.post(
+        f"/reports/{ids[0]}/delete",
+        data={"csrf_token": del_csrf, "password": "MySecurePass10!"},
+        follow_redirects=True,
+    )
+    with app_module.get_db() as conn:
+        remaining = conn.execute("SELECT COUNT(*) FROM test_results").fetchone()[0]
+    assert remaining == 2
+
+    # 7. Password reset + session invalidation
+    r_csrf = _extract_csrf(client.get("/forgot-password").data)
+    reset_otps = []
+    with patch.object(app_module, "_send_otp_email", side_effect=lambda e, c: (reset_otps.append(c) or True, "")):
+        assert client.post(
+            "/send-reset-otp",
+            json={"email": "patient1@example.com"},
+            headers={"X-CSRFToken": r_csrf},
+        ).status_code == 200
+
+    vr = client.post(
+        "/verify-reset-otp",
+        json={"email": "patient1@example.com", "otp": reset_otps[0]},
+        headers={"X-CSRFToken": r_csrf},
+    )
+    assert vr.status_code == 200
+    reset_token = vr.get_json()["token"]
+
+    reset_res = client.post(
+        "/forgot-password",
+        data={
+            "csrf_token": r_csrf,
+            "email": "patient1@example.com",
+            "password": "NewStrongPassword20!",
+            "password2": "NewStrongPassword20!",
+            "reset_token": reset_token,
+        },
+        follow_redirects=False,
+    )
+    assert reset_res.status_code == 302
+
+    # Login with new password
+    l_csrf = _extract_csrf(client.get("/login").data)
+    assert client.post(
+        "/login",
+        data={
+            "csrf_token": l_csrf,
+            "login_identity": "patient1",
+            "password": "NewStrongPassword20!",
+        },
+        follow_redirects=False,
+    ).status_code == 302
+
+    # 8. Account deletion removes user and remaining results
+    acct_csrf = _extract_csrf(client.get("/reports").data)
+    acct_del = client.post(
+        "/account/delete",
+        data={"csrf_token": acct_csrf, "password": "NewStrongPassword20!"},
+        follow_redirects=True,
+    )
+    assert acct_del.status_code == 200
+    with app_module.get_db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM test_results").fetchone()[0] == 0
+
+
+def test_password_reset_invalidates_prior_sessions(client):
+    _register_and_login(client, "victim", "victim@example.com", "OldStrongPass10!")
+    assert b"Welcome, victim" in client.get("/dashboard").data
+
+    # Simulate a second browser client resetting the password
+    client2 = app_module.app.test_client()
+    r_csrf = _extract_csrf(client2.get("/forgot-password").data)
+    otps = []
+    with patch.object(app_module, "_send_otp_email", side_effect=lambda e, c: (otps.append(c) or True, "")):
+        assert client2.post(
+            "/send-reset-otp",
+            json={"email": "victim@example.com"},
+            headers={"X-CSRFToken": r_csrf},
+        ).status_code == 200
+
+    vr = client2.post(
+        "/verify-reset-otp",
+        json={"email": "victim@example.com", "otp": otps[0]},
+        headers={"X-CSRFToken": r_csrf},
+    )
+    token = vr.get_json()["token"]
+    client2.post(
+        "/forgot-password",
+        data={
+            "csrf_token": r_csrf,
+            "email": "victim@example.com",
+            "password": "NewerStrongPass20!",
+            "password2": "NewerStrongPass20!",
+            "reset_token": token,
+        },
+        follow_redirects=False,
+    )
+
+    # Prior session on client 1 must be invalidated immediately
+    dash = client.get("/dashboard")
+    assert b"Welcome, victim" not in dash.data
+    assert client.get("/reports").data.find(b"No reports yet") != -1
+
+
+def test_guest_session_ownership_and_safe_pending_download(client):
+    # Guest takes D-15 test
+    d_csrf = _extract_csrf(client.get("/d15").data)
+    res = client.post(
+        "/submit-d15",
+        data={"csrf_token": d_csrf, "disc_order": json.dumps(list(range(16)))},
+        follow_redirects=False,
+    )
+    assert res.status_code == 302
+    with app_module.get_db() as conn:
+        guest_rid = conn.execute("SELECT MAX(id) FROM test_results").fetchone()[0]
+
+    # Same guest can view own report
+    assert client.get(f"/report/{guest_rid}").status_code == 200
+
+    # A different browser/guest gets 404
+    other_guest = app_module.app.test_client()
+    assert other_guest.get(f"/report/{guest_rid}").status_code == 404
+
+    # Guest requesting PDF with Host header injection attempt still stores safe endpoint+id only
+    dl_redirect = client.get(
+        f"/download-report?id={guest_rid}",
+        headers={"Host": "evil.attacker.example"},
+        follow_redirects=False,
+    )
+    assert dl_redirect.status_code == 302
+    assert "/login" in dl_redirect.headers["Location"]
+
+    # Normal host request stores safe local endpoint+id, adopts test on login, and renders safe local path
+    dl_local = client.get(f"/download-report?id={guest_rid}", follow_redirects=False)
+    assert dl_local.status_code == 302
+    _register_and_login(client, "adopter", "adopter@example.com")
+    dash = client.get("/dashboard")
+    assert b"evil.attacker.example" not in dash.data
+    assert f'/download-report?id={guest_rid}'.encode() in dash.data

@@ -1,0 +1,77 @@
+# Security Hardening Summary (`SECURITY.md`)
+
+This document summarizes the security controls implemented for the Color Vision Detector Flask application, accepted architectural risks, and required manual deployment steps.
+
+---
+
+## 1. Implemented Security Controls
+
+1. **Secrets & Environment Configuration**
+   - Removed all hardcoded secrets (`SECRET_KEY`, `OTP_SENDER_EMAIL`, `OTP_SENDER_PASSWORD`).
+   - Configuration loads from `os.environ` (with `python-dotenv` used only outside production).
+   - Startup fails fast with a `RuntimeError` if required secrets or non-placeholder `SECRET_KEY` values are missing.
+   - Added `.env.example`, `.gitignore` (excluding `.env`, `*.db`, `*.bak`, `__pycache__/`, `venv/`), and kept `test_results.db` untracked.
+   - Removed `debug=True` and deleted the unauthenticated `/test-email` diagnostic route.
+
+2. **OTP & Authentication Hardening**
+   - OTPs are generated via `secrets.randbelow` (6 digits) and stored server-side in SQLite (`otp_codes`) as HMAC-SHA256 digests (`hmac.compare_digest` verification)—never in the Flask session cookie.
+   - Enforced 10-minute OTP expiry, maximum 5 failed attempts before invalidation, single-use OTP and verification tokens (`token_used = 1`), 60-second per-email resend cooldown, and a 5-per-hour cap.
+   - Enforced a minimum 10-character (max 128-character) password policy with a common-password blocklist.
+   - Stopped user enumeration on `/send-otp`, `/signup`, `/send-reset-otp`, and `/login` (generic responses plus dummy password hashing when an account does not exist).
+
+3. **CSRF Protection & Session Security**
+   - Enabled `Flask-WTF` `CSRFProtect` across all `POST` forms and `fetch` JSON requests (`X-CSRFToken`).
+   - Changed `/logout` to `POST` with CSRF protection.
+   - Configured `SESSION_COOKIE_HTTPONLY=True`, `SESSION_COOKIE_SAMESITE="Lax"`, `SESSION_COOKIE_SECURE=True` in production, and a 2-hour sliding `PERMANENT_SESSION_LIFETIME`.
+   - Called `session.clear()` on login and logout to prevent session fixation and state carryover.
+   - Added `users.session_version`, incremented on password reset and checked on every request to invalidate prior sessions.
+
+4. **Authorization & Access Control (IDOR Fixes)**
+   - Added `_get_authorized_report()` enforcing strict ownership on `/report/<id>`, `/download-ishihara-report`, `/download-report`, `/download-mosaic-report`, and `/reports/<id>/delete`, returning `404` for unauthorized or nonexistent IDs.
+   - Guest test adoption requires `user_id IS NULL`.
+   - Replaced raw `request.url` in `pending_download` with an allow-listed `{endpoint, id}` dict resolved via `url_for()` (eliminating Host-header open redirect and `|safe` XSS).
+
+5. **Rate Limiting, Headers & Validation**
+   - Added `Flask-Limiter` rate limits on `/login`, `/signup`, `/send-otp`, `/verify-otp`, `/send-reset-otp`, `/verify-reset-otp`, `/forgot-password`, and PDF download routes, plus DB-backed per-account and per-IP progressive login lockouts.
+   - Set strict response headers (`Content-Security-Policy` with `script-src 'self' https://cdn.jsdelivr.net` and `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security` in production, and `Cache-Control: no-store` on sensitive routes).
+   - Moved all inline scripts and event handlers into external files (`static/js/*.js`) so `script-src` requires zero `'unsafe-inline'`.
+   - Enforced `MAX_CONTENT_LENGTH` (1 MB), safe JSON parsing (`get_json(silent=True)`), strict field validation (email, username, age, gender, test payloads), masked logging, and generic client errors.
+
+6. **Server-Side Scoring & Database Hygiene**
+   - Recomputed Ishihara, D-15, and Mosaic scores exclusively server-side; removed client-score fallbacks, answer keys from `PLATE_DATA`, and `true_group` reliance from Mosaic submissions.
+   - Switched to a `get_db()` context manager with `PRAGMA foreign_keys = ON`, `init_db()` at startup, foreign key cascade from `test_results.user_id` to `users.id`, and indexes on `email`, `username`, and `user_id`.
+
+7. **Privacy & User Data Controls**
+   - Removed unused PII columns from `users` schema creation.
+   - Added CSRF- and password-confirmed `/reports/<id>/delete` and `/account/delete` endpoints plus privacy notices.
+
+---
+
+## 2. Accepted / Residual Risks
+
+- **SQLite on Render's Ephemeral Disk:** On Render free/standard web services without a Persistent Disk, the local filesystem resets on redeploys/restarts, which would erase `test_results.db` and create/reset tables. If persistent user history is needed on Render, mount a Render Persistent Disk and point `CBDS_DB_PATH` to it (or migrate to managed PostgreSQL).
+- **Single-Worker Gunicorn Concurrency:** `Procfile` uses `--workers 1 --threads 4` (`gunicorn app:app --workers 1 --threads 4 --bind 0.0.0.0:$PORT --timeout 60`) because SQLite and the default `memory://` rate-limiter storage are process-local. Multi-worker scaling would require Redis for `RATELIMIT_STORAGE_URI` and PostgreSQL for the database.
+- **`'unsafe-inline'` in `style-src`:** Retained in `Content-Security-Policy` solely for existing template `<style>` blocks and inline style attributes; `script-src` has no `'unsafe-inline'`.
+- **Guest Screening Records:** Unauthenticated users' test results remain in `test_results` with `user_id IS NULL` if never claimed by logging in. Consider a periodic cleanup job if long-term retention of guest rows is undesired.
+
+---
+
+## 3. Required Manual Actions (Before Deploying)
+
+1. **Rotate Compromised Credentials Immediately:**
+   - Revoke/delete the Gmail App Password that was previously hardcoded in `app.py` and generate a new Gmail App Password.
+   - Generate a fresh `SECRET_KEY`:
+     ```bash
+     python -c "import secrets; print(secrets.token_hex(32))"
+     ```
+2. **Configure Local Environment (for local testing):**
+   - Copy `.env.example` to `.env` (never commit `.env`) and fill in `SECRET_KEY`, `OTP_SENDER_EMAIL`, and `OTP_SENDER_PASSWORD`.
+3. **Configure Render Environment Variables:**
+   - `SECRET_KEY` = newly generated 64-char hex secret
+   - `OTP_SENDER_EMAIL` = sender email address
+   - `OTP_SENDER_PASSWORD` = newly rotated Gmail App Password
+   - `FLASK_ENV` = `production`
+   - `SESSION_COOKIE_SECURE` = `1`
+   - (Optional) `CBDS_DB_PATH` = `/var/data/test_results.db` (if using a Render Persistent Disk)
+4. **Push to GitHub:**
+   - `origin` is attached to `https://github.com/Himeshpopat/CBDS_project.git`. Push from a network/SSH environment without TLS proxy interception (`git push -u origin main`). Verify `test_results.db` and `.env` are not included before pushing.
