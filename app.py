@@ -1,0 +1,2859 @@
+from collections import Counter
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+import hashlib
+import hmac
+import io
+import json
+import logging
+import os
+import re
+import secrets
+import smtplib
+import sqlite3
+from xml.sax.saxutils import escape as xml_escape
+
+from dotenv import load_dotenv
+from flask import (
+    Flask,
+    abort,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    session,
+    url_for,
+)
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+from flask_wtf.csrf import CSRFError, CSRFProtect
+from werkzeug.middleware.proxy_fix import ProxyFix
+from werkzeug.security import check_password_hash, generate_password_hash
+
+# ---------------------------------------------------------------------------
+# Logging configuration (never log secrets, OTPs, passwords, or full emails)
+# ---------------------------------------------------------------------------
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+logger = logging.getLogger("cbds")
+
+# ---------------------------------------------------------------------------
+# Environment & secrets (python-dotenv for local development only)
+# ---------------------------------------------------------------------------
+IS_PRODUCTION = (
+    os.environ.get("FLASK_ENV") == "production" or bool(os.environ.get("RENDER"))
+)
+if not IS_PRODUCTION:
+    load_dotenv(override=False)
+
+_INSECURE_PLACEHOLDER_SECRETS = {
+    "change-this-secret-key",
+    "replace-with-a-64-char-random-hex-secret",
+    "secret",
+    "dev",
+}
+
+
+def _require_env(name: str) -> str:
+    """Return a required environment variable or fail fast."""
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise RuntimeError(
+            f"Missing required environment variable: {name}. "
+            "Set it in the environment (or .env for local development)."
+        )
+    return value
+
+
+SECRET_KEY = _require_env("SECRET_KEY")
+if SECRET_KEY in _INSECURE_PLACEHOLDER_SECRETS or len(SECRET_KEY) < 16:
+    raise RuntimeError(
+        "SECRET_KEY is missing, a placeholder, or too short (minimum 16 characters)."
+    )
+
+OTP_SENDER_EMAIL = _require_env("OTP_SENDER_EMAIL")
+OTP_SENDER_PASSWORD = _require_env("OTP_SENDER_PASSWORD")
+
+# ---------------------------------------------------------------------------
+# Flask application & security configuration
+# ---------------------------------------------------------------------------
+app = Flask(__name__)
+app.secret_key = SECRET_KEY
+
+if IS_PRODUCTION or os.environ.get("TRUST_PROXY") == "1":
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+DEFAULT_DB_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "test_results.db"
+)
+app.config["DB_PATH"] = os.environ.get("CBDS_DB_PATH", DEFAULT_DB_PATH)
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = (
+    os.environ.get("SESSION_COOKIE_SECURE", "1" if IS_PRODUCTION else "0") == "1"
+)
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=2)
+app.config["SESSION_REFRESH_EACH_REQUEST"] = True
+app.config["MAX_CONTENT_LENGTH"] = 1 * 1024 * 1024  # 1 MB max request payload
+app.config["WTF_CSRF_TIME_LIMIT"] = 7200  # 2 hours
+
+csrf = CSRFProtect(app)
+limiter = Limiter(
+    key_func=get_remote_address,
+    app=app,
+    default_limits=["200 per hour"],
+    storage_uri=os.environ.get("RATELIMIT_STORAGE_URI", "memory://"),
+)
+
+# ---------------------------------------------------------------------------
+# Security constants
+# ---------------------------------------------------------------------------
+OTP_EXPIRY_MINUTES = 10
+OTP_MAX_ATTEMPTS = 5
+OTP_RESEND_COOLDOWN_SECONDS = 60
+OTP_HOURLY_CAP = 5
+VERIFIED_TOKEN_EXPIRY_MINUTES = 15
+
+LOGIN_MAX_FAILS_LOCKOUT = 5
+LOGIN_LOCKOUT_SECONDS = 300  # 5 minutes
+
+_ALLOWED_GENDERS = {"", "Male", "Female", "Other", "Prefer not to say"}
+_ALLOWED_DOWNLOAD_ENDPOINTS = {
+    "download_ishihara_report",
+    "download_report",
+    "download_mosaic_report",
+}
+_EMAIL_RE = re.compile(
+    r"^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$"
+)
+_USERNAME_RE = re.compile(r"^[a-z0-9_.-]{3,30}$")
+
+_COMMON_PASSWORDS = {
+    "1234567890",
+    "12345678901",
+    "123456789a",
+    "password123",
+    "password1234",
+    "qwerty12345",
+    "qwertyuiop",
+    "letmein123",
+    "admin12345",
+    "welcome123",
+    "iloveyou12",
+    "sunshine12",
+    "football12",
+    "princess12",
+    "dragon1234",
+    "baseball12",
+    "monkey1234",
+    "shadow1234",
+    "master1234",
+    "superman12",
+    "trustno123",
+    "passw0rd12",
+    "abc1234567",
+    "colorvision",
+    "0000000000",
+    "1111111111",
+}
+
+# Precomputed dummy hash for constant-time-like response when login user is absent
+_DUMMY_PASSWORD_HASH = generate_password_hash("dummy-timing-equalizer-secret")
+
+_SENSITIVE_PATH_PREFIXES = (
+    "/login",
+    "/signup",
+    "/forgot-password",
+    "/reports",
+    "/report/",
+    "/result",
+    "/download-",
+    "/account/",
+)
+
+
+# ---------------------------------------------------------------------------
+# Utility & validation helpers
+# ---------------------------------------------------------------------------
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _mask_email(email: str) -> str:
+    """Mask email before logging so full addresses never appear in logs."""
+    if not email or "@" not in email:
+        return "***"
+    local, domain = email.split("@", 1)
+    prefix = local[0] if local else "*"
+    return f"{prefix}***@{domain}"
+
+
+def _is_json_request() -> bool:
+    return request.is_json or request.path in {
+        "/send-otp",
+        "/verify-otp",
+        "/send-reset-otp",
+        "/verify-reset-otp",
+    }
+
+
+def _validate_email(email: str) -> bool:
+    return bool(email) and len(email) <= 254 and bool(_EMAIL_RE.match(email))
+
+
+def _validate_username(username: str) -> bool:
+    return bool(username) and bool(_USERNAME_RE.match(username))
+
+
+def _validate_name(name: str) -> bool:
+    if not name or len(name) > 100:
+        return False
+    return not any(ord(ch) < 32 for ch in name)
+
+
+def _validate_age(raw_age) -> tuple[bool, int | None]:
+    if raw_age is None or str(raw_age).strip() == "":
+        return True, None
+    try:
+        age = int(str(raw_age).strip())
+    except ValueError:
+        return False, None
+    if age < 1 or age > 120:
+        return False, None
+    return True, age
+
+
+def _validate_password(
+    password: str, username: str = "", email: str = ""
+) -> str | None:
+    if len(password) < 10:
+        return "Password must be at least 10 characters long."
+    if len(password) > 128:
+        return "Password must be 128 characters or fewer."
+    lower_pw = password.lower()
+    if lower_pw in _COMMON_PASSWORDS:
+        return "That password is too common. Please choose a stronger password."
+    if username and lower_pw == username.lower():
+        return "Password cannot match your username."
+    if email and lower_pw == email.lower():
+        return "Password cannot match your email address."
+    return None
+
+
+def _otp_hmac(email: str, purpose: str, code: str) -> str:
+    msg = f"{purpose}:{email}:{code}".encode("utf-8")
+    return hmac.new(
+        app.secret_key.encode("utf-8"), msg, hashlib.sha256
+    ).hexdigest()
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# Security headers, session validation & error handlers
+# ---------------------------------------------------------------------------
+@app.before_request
+def _verify_active_session():
+    """Ensure logged-in sessions still match DB user & session_version."""
+    user_id = session.get("user_id")
+    if user_id is None:
+        return
+    try:
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT id, session_version FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+    except sqlite3.Error:
+        logger.exception("Database error verifying session")
+        session.clear()
+        return
+    if row is None or row["session_version"] != session.get("session_version"):
+        session.clear()
+
+
+@app.after_request
+def _set_security_headers(response):
+    """Apply strict security headers on every response."""
+    csp = (
+        "default-src 'self'; "
+        "script-src 'self' https://cdn.jsdelivr.net; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; "
+        "font-src 'self'; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'; "
+        "object-src 'none'"
+    )
+    response.headers["Content-Security-Policy"] = csp
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = (
+        "geolocation=(), microphone=(), camera=(), payment=(), usb=()"
+    )
+    if IS_PRODUCTION or request.is_secure:
+        response.headers["Strict-Transport-Security"] = (
+            "max-age=31536000; includeSubDomains"
+        )
+    if any(request.path.startswith(p) for p in _SENSITIVE_PATH_PREFIXES):
+        response.headers["Cache-Control"] = (
+            "no-store, no-cache, must-revalidate, private"
+        )
+        response.headers["Pragma"] = "no-cache"
+    return response
+
+
+@app.errorhandler(CSRFError)
+def _handle_csrf_error(exc):
+    logger.warning("CSRF validation failed on %s", request.path)
+    if _is_json_request():
+        return jsonify(ok=False, error="Invalid or missing security token."), 400
+    return "Invalid or missing security token. Please refresh and try again.", 400
+
+
+@app.errorhandler(429)
+def _handle_rate_limit(exc):
+    if _is_json_request():
+        return (
+            jsonify(ok=False, error="Too many requests. Please try again later."),
+            429,
+        )
+    return "Too many requests. Please slow down and try again later.", 429
+
+
+@app.errorhandler(413)
+def _handle_payload_too_large(exc):
+    if _is_json_request():
+        return jsonify(ok=False, error="Request payload is too large."), 413
+    return "Request payload is too large.", 413
+
+
+# ---------------------------------------------------------------------------
+# Email sending
+# ---------------------------------------------------------------------------
+def _send_otp_email(recipient_email: str, otp_code: str) -> tuple[bool, str]:
+    """
+    Send an OTP email using Gmail SMTP.
+
+    Returns (True, "") on success or (False, generic_error_msg) on failure.
+    """
+    try:
+        subject = "Your Color Vision Test OTP"
+        html_body = f"""
+        <html>
+            <body style="font-family: Arial, sans-serif; background-color: #f5f5f5; padding: 20px;">
+                <div style="background-color: white; padding: 30px; border-radius: 8px; max-width: 500px; margin: 0 auto;">
+                    <h2 style="color: #1a1a2e;">Color Vision Test - Email Verification</h2>
+                    <p style="font-size: 16px; color: #333;">Your one-time password is:</p>
+                    <div style="background-color: #f0f0f0; padding: 15px; border-radius: 5px; text-align: center; margin: 20px 0;">
+                        <p style="font-size: 36px; font-weight: bold; color: #3949ab; letter-spacing: 8px; margin: 0;">{otp_code}</p>
+                    </div>
+                    <p style="font-size: 14px; color: #666;">This code will expire in <strong>{OTP_EXPIRY_MINUTES} minutes</strong>.</p>
+                    <p style="font-size: 12px; color: #999; margin-top: 20px;">
+                        <strong>Security Note:</strong> Never share this code with anyone. Our support team will never ask for it.
+                    </p>
+                </div>
+            </body>
+        </html>
+        """
+
+        message = MIMEMultipart("alternative")
+        message["Subject"] = subject
+        message["From"] = OTP_SENDER_EMAIL
+        message["To"] = recipient_email
+        message.attach(MIMEText(html_body, "html"))
+
+        with smtplib.SMTP("smtp.gmail.com", 587, timeout=15) as server:
+            server.starttls()
+            server.login(OTP_SENDER_EMAIL, OTP_SENDER_PASSWORD)
+            server.sendmail(OTP_SENDER_EMAIL, recipient_email, message.as_string())
+
+        logger.info("OTP email dispatched for %s", _mask_email(recipient_email))
+        return True, ""
+
+    except smtplib.SMTPAuthenticationError:
+        logger.error("SMTP authentication failed while sending OTP")
+        return False, "Email service temporarily unavailable. Please try again later."
+    except smtplib.SMTPException as exc:
+        logger.error("SMTP error sending OTP: %s", type(exc).__name__)
+        return False, "Failed to send verification email. Please try again later."
+    except Exception as exc:
+        logger.error("Unexpected error sending OTP: %s", type(exc).__name__)
+        return False, "Failed to send verification email. Please try again later."
+
+
+# ---------------------------------------------------------------------------
+# Database management & safe migration
+# ---------------------------------------------------------------------------
+@contextmanager
+def get_db():
+    """Yield a SQLite connection with foreign keys enabled and guaranteed cleanup."""
+    conn = sqlite3.connect(app.config["DB_PATH"], timeout=15.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def init_db():
+    """Initialize SQLite database, safely migrate legacy tables, and create indexes."""
+    conn = sqlite3.connect(app.config["DB_PATH"], timeout=15.0)
+    conn.row_factory = sqlite3.Row
+    c = conn.cursor()
+    try:
+        c.execute("PRAGMA journal_mode = WAL")
+    except sqlite3.Error:
+        pass
+
+    # 1. Users table (minimized schema)
+    c.execute(
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            username TEXT UNIQUE NOT NULL,
+            email TEXT UNIQUE NOT NULL,
+            password TEXT NOT NULL,
+            age INTEGER,
+            gender TEXT,
+            session_version INTEGER NOT NULL DEFAULT 1,
+            failed_login_attempts INTEGER NOT NULL DEFAULT 0,
+            locked_until TEXT,
+            created_at TEXT
+        )
+        """
+    )
+
+    c.execute("PRAGMA table_info(users)")
+    user_cols = {col[1] for col in c.fetchall()}
+    if "session_version" not in user_cols:
+        c.execute(
+            "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1"
+        )
+    if "failed_login_attempts" not in user_cols:
+        c.execute(
+            "ALTER TABLE users ADD COLUMN failed_login_attempts INTEGER NOT NULL DEFAULT 0"
+        )
+    if "locked_until" not in user_cols:
+        c.execute("ALTER TABLE users ADD COLUMN locked_until TEXT")
+    if "created_at" not in user_cols:
+        c.execute("ALTER TABLE users ADD COLUMN created_at TEXT")
+
+    # 2. test_results table with foreign key to users(id) ON DELETE CASCADE
+    c.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='test_results'"
+    )
+    tr_row = c.fetchone()
+    if tr_row is None:
+        c.execute(
+            """
+            CREATE TABLE test_results (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                test_type TEXT NOT NULL,
+                score INTEGER NOT NULL,
+                total_questions INTEGER NOT NULL,
+                diagnosis TEXT NOT NULL,
+                timestamp TEXT NOT NULL,
+                answers_json TEXT,
+                report_data TEXT,
+                user_id INTEGER,
+                username TEXT DEFAULT 'Guest',
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+            """
+        )
+    else:
+        tr_sql = tr_row["sql"] or ""
+        c.execute("PRAGMA table_info(test_results)")
+        tr_cols = {col[1] for col in c.fetchall()}
+        if "user_id" not in tr_cols:
+            c.execute("ALTER TABLE test_results ADD COLUMN user_id INTEGER")
+        if "username" not in tr_cols:
+            c.execute(
+                "ALTER TABLE test_results ADD COLUMN username TEXT DEFAULT 'Guest'"
+            )
+        if "FOREIGN KEY" not in tr_sql.upper():
+            # Safe table rebuild preserving all existing rows and IDs
+            c.execute("PRAGMA foreign_keys = OFF")
+            c.execute(
+                "UPDATE test_results SET user_id = NULL "
+                "WHERE user_id IS NOT NULL AND user_id NOT IN (SELECT id FROM users)"
+            )
+            c.execute("DROP VIEW IF EXISTS user_test_records")
+            c.execute(
+                """
+                CREATE TABLE test_results_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    test_type TEXT NOT NULL,
+                    score INTEGER NOT NULL,
+                    total_questions INTEGER NOT NULL,
+                    diagnosis TEXT NOT NULL,
+                    timestamp TEXT NOT NULL,
+                    answers_json TEXT,
+                    report_data TEXT,
+                    user_id INTEGER,
+                    username TEXT DEFAULT 'Guest',
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                )
+                """
+            )
+            c.execute(
+                """
+                INSERT INTO test_results_new
+                    (id, test_type, score, total_questions, diagnosis, timestamp,
+                     answers_json, report_data, user_id, username)
+                SELECT
+                    id, test_type, score, total_questions, diagnosis, timestamp,
+                    answers_json, report_data, user_id, COALESCE(username, 'Guest')
+                FROM test_results
+                """
+            )
+            c.execute("DROP TABLE test_results")
+            c.execute("ALTER TABLE test_results_new RENAME TO test_results")
+            c.execute(
+                """
+                CREATE VIEW IF NOT EXISTS user_test_records AS
+                SELECT
+                    test_results.id AS Test_ID,
+                    IFNULL(users.name, 'Guest') AS Patient_Name,
+                    IFNULL(users.email, 'No Email (Guest)') AS Email,
+                    test_results.test_type AS Test_Type,
+                    test_results.score AS Score,
+                    test_results.total_questions AS Total,
+                    test_results.diagnosis AS Diagnosis,
+                    test_results.timestamp AS Time_Taken
+                FROM test_results
+                LEFT JOIN users ON test_results.user_id = users.id
+                ORDER BY test_results.timestamp DESC
+                """
+            )
+
+    # 3. Server-side OTP storage table
+    c.execute(
+        """
+        CREATE TABLE IF NOT EXISTS otp_codes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT NOT NULL,
+            purpose TEXT NOT NULL,
+            code_hash TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            used INTEGER NOT NULL DEFAULT 0,
+            verified_token_hash TEXT,
+            verified_expires_at TEXT,
+            token_used INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+
+    # 4. IP-based progressive login lockout table
+    c.execute(
+        """
+        CREATE TABLE IF NOT EXISTS login_attempts (
+            ip TEXT PRIMARY KEY,
+            failed_count INTEGER NOT NULL DEFAULT 0,
+            locked_until TEXT,
+            last_attempt_at TEXT NOT NULL
+        )
+        """
+    )
+
+    # 5. Indexes
+    c.execute("CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)")
+    c.execute(
+        "CREATE INDEX IF NOT EXISTS idx_test_results_user_id ON test_results(user_id)"
+    )
+    c.execute(
+        "CREATE INDEX IF NOT EXISTS idx_otp_codes_lookup "
+        "ON otp_codes(email, purpose, created_at)"
+    )
+
+    conn.commit()
+    conn.close()
+
+
+# Initialize database once at startup
+init_db()
+
+
+def save_test_result(
+    test_type: str,
+    score: int,
+    total: int,
+    diagnosis: str,
+    answers_json: str = None,
+    report_data: dict = None,
+) -> int:
+    """Save a test result to the database. Returns the new row id."""
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    report_str = json.dumps(report_data) if report_data else None
+    user_id = session.get("user_id")
+    username = session.get("user_name") or "Guest"
+
+    with get_db() as conn:
+        c = conn.cursor()
+        c.execute(
+            "INSERT INTO test_results "
+            "(test_type, score, total_questions, diagnosis, timestamp, answers_json, report_data, user_id, username) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                test_type,
+                score,
+                total,
+                diagnosis,
+                ts,
+                answers_json,
+                report_str,
+                user_id,
+                username,
+            ),
+        )
+        row_id = c.lastrowid
+
+    if not user_id:
+        session["guest_test_id"] = row_id
+        guest_ids = list(session.get("guest_test_ids") or [])
+        if row_id not in guest_ids:
+            guest_ids.append(row_id)
+        session["guest_test_ids"] = guest_ids[-10:]
+
+    return row_id
+
+
+# Session helpers
+def store_report(report: dict) -> None:
+    """Store the latest report in the session so result.html can display it."""
+    session["last_report"] = report
+
+
+def get_all_test_results(user_id):
+    """Fetch all test results belonging strictly to user_id."""
+    if not user_id:
+        return []
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id, test_type, score, total_questions, diagnosis, timestamp, answers_json, report_data "
+            "FROM test_results WHERE user_id = ? ORDER BY id DESC",
+            (user_id,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def get_test_result_by_id(result_id: int) -> dict | None:
+    """Fetch a single test result by id (including user_id for ownership checks)."""
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, test_type, score, total_questions, diagnosis, timestamp, "
+            "answers_json, report_data, user_id "
+            "FROM test_results WHERE id = ?",
+            (result_id,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def _get_authorized_report(report_id: int) -> dict | None:
+    """
+    Verify that report_id belongs to the current logged-in user, or to the
+    guest session that created it. Returns None otherwise (callers abort 404).
+    """
+    row = get_test_result_by_id(report_id)
+    if not row:
+        return None
+    user_id = session.get("user_id")
+    if user_id is not None:
+        return row if row.get("user_id") == user_id else None
+
+    guest_ids = set(session.get("guest_test_ids") or [])
+    if session.get("guest_test_id") is not None:
+        guest_ids.add(session.get("guest_test_id"))
+    if row.get("user_id") is None and row["id"] in guest_ids:
+        return row
+    return None
+
+
+# Ishihara Test
+# Plate types:
+#   "vanishing"      – only normal vision sees the digit; CB sees nothing ("")
+#   "transformation" – normal and CB see different digits
+#   "hidden"         – only CB sees the digit; normal vision sees nothing ("")
+#   "diagnostic"     – distinguishes Protan from Deutan (different CB answers)
+ISHIHARA_PLATES = [
+    {
+        "id": 1,
+        "image": "plate1.png",
+        "type": "vanishing",
+        "normal_answer": "12",
+        "protan_answer": "",
+        "deutan_answer": "",
+        "description": "12",
+    },
+    {
+        "id": 2,
+        "image": "plate2.png",
+        "type": "transformation",
+        "normal_answer": "8",
+        "protan_answer": "3",
+        "deutan_answer": "3",
+        "description": "8",
+    },
+    {
+        "id": 3,
+        "image": "plate3.png",
+        "type": "transformation",
+        "normal_answer": "29",
+        "protan_answer": "70",
+        "deutan_answer": "70",
+        "description": "29",
+    },
+    {
+        "id": 4,
+        "image": "plate4.png",
+        "type": "vanishing",
+        "normal_answer": "5",
+        "protan_answer": "2",
+        "deutan_answer": "2",
+        "description": "5",
+    },
+    {
+        "id": 5,
+        "image": "plate5.png",
+        "type": "transformation",
+        "normal_answer": "3",
+        "protan_answer": "5",
+        "deutan_answer": "5",
+        "description": "3",
+    },
+    {
+        "id": 6,
+        "image": "plate6.png",
+        "type": "transformation",
+        "normal_answer": "15",
+        "protan_answer": "17",
+        "deutan_answer": "17",
+        "description": "15",
+    },
+    {
+        "id": 7,
+        "image": "plate7.png",
+        "type": "transformation",
+        "normal_answer": "74",
+        "protan_answer": "21",
+        "deutan_answer": "21",
+        "description": "74",
+    },
+    {
+        "id": 8,
+        "image": "plate8.png",
+        "type": "vanishing",
+        "normal_answer": "6",
+        "protan_answer": "",
+        "deutan_answer": "",
+        "description": "6",
+    },
+    {
+        "id": 9,
+        "image": "plate9.png",
+        "type": "vanishing",
+        "normal_answer": "45",
+        "protan_answer": "",
+        "deutan_answer": "",
+        "description": "45",
+    },
+    {
+        "id": 10,
+        "image": "plate10.png",
+        "type": "vanishing",
+        "normal_answer": "5",
+        "protan_answer": "",
+        "deutan_answer": "",
+        "description": "5",
+    },
+    {
+        "id": 11,
+        "image": "plate11.png",
+        "type": "vanishing",
+        "normal_answer": "7",
+        "protan_answer": "",
+        "deutan_answer": "",
+        "description": "7",
+    },
+    {
+        "id": 12,
+        "image": "plate12.png",
+        "type": "vanishing",
+        "normal_answer": "16",
+        "protan_answer": "",
+        "deutan_answer": "",
+        "description": "16",
+    },
+    {
+        "id": 13,
+        "image": "plate13.png",
+        "type": "vanishing",
+        "normal_answer": "73",
+        "protan_answer": "",
+        "deutan_answer": "",
+        "description": "73",
+    },
+    {
+        "id": 14,
+        "image": "plate14.png",
+        "type": "diagnostic",
+        "normal_answer": "26",
+        "protan_answer": "6",
+        "deutan_answer": "2",
+        "description": "26",
+    },
+    {
+        "id": 15,
+        "image": "plate15.png",
+        "type": "diagnostic",
+        "normal_answer": "42",
+        "protan_answer": "2",
+        "deutan_answer": "4",
+        "description": "42",
+    },
+]
+
+
+def _score_plate(plate: dict, user_answer: str) -> dict:
+    """
+    Evaluate a single plate response and return per-type scoring points.
+    """
+    ua = user_answer.strip().lower()
+    normal = plate["normal_answer"].strip().lower()
+    protan = (plate.get("protan_answer") or "").strip().lower()
+    deutan = (plate.get("deutan_answer") or "").strip().lower()
+    ptype = plate["type"]
+    result = "incorrect"
+    normal_point = protan_point = deutan_point = 0
+    sees_nothing = ua in ("", "nothing", "none", "0", "x", "-")
+
+    if ptype == "vanishing":
+        if ua == normal:
+            result = "normal"
+            normal_point = 1
+        elif protan and ua == protan:
+            result = "protan"
+            protan_point = 1
+        elif deutan and deutan != protan and ua == deutan:
+            result = "deutan"
+            deutan_point = 1
+        elif sees_nothing:
+            result = "colorblind"
+
+    elif ptype == "transformation":
+        if ua == normal:
+            result = "normal"
+            normal_point = 1
+        elif protan and ua == protan:
+            result = "protan"
+            protan_point = 1
+        elif deutan and deutan != protan and ua == deutan:
+            result = "deutan"
+            deutan_point = 1
+
+    elif ptype == "hidden":
+        if sees_nothing:
+            result = "normal"
+            normal_point = 1
+        elif protan and ua == protan:
+            result = "protan"
+            protan_point = 1
+        elif deutan and ua == deutan:
+            result = "deutan"
+            deutan_point = 1
+
+    elif ptype == "diagnostic":
+        if ua == normal:
+            result = "normal"
+            normal_point = 1
+        elif protan and ua == protan:
+            result = "protan"
+            protan_point = 1
+        elif deutan and ua == deutan:
+            result = "deutan"
+            deutan_point = 1
+
+    cb_point = 1 if result in ("protan", "deutan", "colorblind") else 0
+
+    return {
+        "normal_point": normal_point,
+        "protan_point": protan_point,
+        "deutan_point": deutan_point,
+        "cb_point": cb_point,
+        "result": result,
+    }
+
+
+def build_ishihara_diagnosis(
+    normal_score: int,
+    protan_score: int,
+    deutan_score: int,
+    total: int,
+    scored_answers: list = None,
+) -> str:
+    """Produce a clinically-graded diagnosis from aggregated plate scores."""
+    if total <= 0:
+        return "Insufficient data to determine result."
+
+    normal_pct = normal_score / total
+    cb_score = (
+        scored_answers
+        and sum(1 for a in scored_answers if a.get("result") == "colorblind")
+    ) or 0
+
+    if normal_pct >= 0.90:
+        return "Normal Color Vision"
+
+    if normal_pct >= 0.70:
+        if protan_score > 0 and protan_score > deutan_score:
+            return "Mild Protanomaly (Weak Red Sensitivity)"
+        if deutan_score > 0 and deutan_score > protan_score:
+            return "Mild Deuteranomaly (Weak Green Sensitivity)"
+        return "Mild Color Vision Deficiency (type unclear)"
+
+    protan_dominant = protan_score > deutan_score
+    deutan_dominant = deutan_score > protan_score
+    protan_pct = protan_score / total
+    deutan_pct = deutan_score / total
+
+    if protan_dominant:
+        if protan_pct >= 0.20:
+            return "Protanopia (Severe Red-Green Deficiency — Red blind)"
+        return "Protanomaly (Moderate Red-Green Deficiency — Red weak)"
+
+    if deutan_dominant:
+        if deutan_pct >= 0.20:
+            return "Deuteranopia (Severe Red-Green Deficiency — Green blind)"
+        return "Deuteranomaly (Moderate Red-Green Deficiency — Green weak)"
+
+    if cb_score > 0 or (normal_pct < 0.50):
+        return "Red-Green Color Vision Deficiency (type unclear)"
+
+    return "Possible Color Vision Deficiency (borderline result)"
+
+
+# Farnsworth D-15 — cap definitions & scoring
+D15_CAPS = [
+    {"id": 0, "label": "Cap 0", "hex": "#9351d6"},
+    {"id": 1, "label": "Cap 1", "hex": "#c44dd4"},
+    {"id": 2, "label": "Cap 2", "hex": "#d64daa"},
+    {"id": 3, "label": "Cap 3", "hex": "#d64d72"},
+    {"id": 4, "label": "Cap 4", "hex": "#d64d4d"},
+    {"id": 5, "label": "Cap 5", "hex": "#d6804d"},
+    {"id": 6, "label": "Cap 6", "hex": "#d6b94d"},
+    {"id": 7, "label": "Cap 7", "hex": "#b8d64d"},
+    {"id": 8, "label": "Cap 8", "hex": "#7ad64d"},
+    {"id": 9, "label": "Cap 9", "hex": "#4dd66b"},
+    {"id": 10, "label": "Cap 10", "hex": "#4dd6a6"},
+    {"id": 11, "label": "Cap 11", "hex": "#4dd6d6"},
+    {"id": 12, "label": "Cap 12", "hex": "#4da6d6"},
+    {"id": 13, "label": "Cap 13", "hex": "#4d72d6"},
+    {"id": 14, "label": "Cap 14", "hex": "#6b4dd6"},
+    {"id": 15, "label": "Cap 15", "hex": "#5e4dd6"},
+]
+CORRECT_D15_ORDER = list(range(16))
+
+D15_CONFUSION_AXES = {
+    "Protan": (frozenset({1, 2}), frozenset({9, 10})),
+    "Deutan": (frozenset({3, 4}), frozenset({11, 12})),
+    "Tritan": (frozenset({5, 6}), frozenset({13, 14})),
+}
+
+
+def _step_error(a: int, b: int) -> int:
+    return max(0, abs(b - a) - 1)
+
+
+def _count_crossings(user_order: list) -> dict:
+    crossings = {axis: 0 for axis in D15_CONFUSION_AXES}
+
+    for i in range(len(user_order) - 1):
+        a = user_order[i]
+        b = user_order[i + 1]
+
+        for axis_name, (pole1, pole2) in D15_CONFUSION_AXES.items():
+            def near(cap_id, pole):
+                return any(abs(cap_id - p) <= 2 for p in pole)
+
+            if (near(a, pole1) and near(b, pole2)) or (
+                near(a, pole2) and near(b, pole1)
+            ):
+                crossings[axis_name] += 1
+
+    return crossings
+
+
+def score_d15(user_order: list) -> dict:
+    """Score a Farnsworth D-15 arrangement."""
+    cap_map = {c["id"]: c for c in D15_CAPS}
+    total_error = 0
+    sequence = []
+
+    for pos, cap_id in enumerate(user_order):
+        step_error = 0
+        if pos > 0:
+            step_error = _step_error(user_order[pos - 1], cap_id)
+            total_error += step_error
+
+        sequence.append(
+            {
+                "position": pos,
+                "cap_id": cap_id,
+                "hex": cap_map[cap_id]["hex"],
+                "step_error": step_error,
+            }
+        )
+
+    axis_crossings = _count_crossings(user_order)
+    total_crossings = sum(axis_crossings.values())
+
+    dominant_axis = None
+    if total_crossings > 0:
+        dominant_axis = max(axis_crossings, key=axis_crossings.get)
+        if axis_crossings[dominant_axis] == 0:
+            dominant_axis = None
+
+    return {
+        "total_error_score": total_error,
+        "crossings": total_crossings,
+        "confusion_axis": dominant_axis,
+        "axis_crossings": axis_crossings,
+        "sequence": sequence,
+        "full_order": user_order,
+    }
+
+
+def diagnose_d15(summary: dict) -> str:
+    """Produce a diagnosis from the D-15 scoring summary."""
+    error = summary.get("total_error_score", 0)
+    cross = summary.get("crossings", 0)
+    axis = summary.get("confusion_axis")
+    ac = summary.get("axis_crossings", {})
+
+    if error == 0 and cross == 0:
+        return "Normal Color Vision"
+
+    if error <= 4 and cross == 0:
+        return "Near Normal Color Vision (minor arrangement errors)"
+
+    if cross == 1:
+        if axis == "Protan":
+            return "Borderline — Possible Mild Protanomaly (Weak Red Sensitivity)"
+        if axis == "Deutan":
+            return "Borderline — Possible Mild Deuteranomaly (Weak Green Sensitivity)"
+        if axis == "Tritan":
+            return "Borderline — Possible Mild Tritanomaly (Weak Blue-Yellow Sensitivity)"
+        return "Borderline Color Vision — single confusion-axis crossing detected"
+
+    protan_cross = ac.get("Protan", 0)
+    deutan_cross = ac.get("Deutan", 0)
+    tritan_cross = ac.get("Tritan", 0)
+    severe_thresh = 3
+
+    if axis == "Protan":
+        if protan_cross >= severe_thresh:
+            return "Protanopia (Severe Red-Green Deficiency — Red Blind)"
+        return "Protanomaly (Moderate Red-Green Deficiency — Red Weak)"
+
+    if axis == "Deutan":
+        if deutan_cross >= severe_thresh:
+            return "Deuteranopia (Severe Red-Green Deficiency — Green Blind)"
+        return "Deuteranomaly (Moderate Red-Green Deficiency — Green Weak)"
+
+    if axis == "Tritan":
+        if tritan_cross >= severe_thresh:
+            return "Tritanopia (Severe Blue-Yellow Deficiency — Blue Blind)"
+        return "Tritanomaly (Moderate Blue-Yellow Deficiency — Blue Weak)"
+
+    if cross >= 4:
+        return "General Color Vision Deficiency"
+
+    return "Mild Color Vision Anomaly — axis unclear; clinical testing recommended"
+
+
+# ---- Mosaic Color Test configuration ----
+def _build_tiles(group_colors):
+    tiles = []
+    for gi, colors in enumerate(group_colors):
+        for hex_color in colors:
+            tiles.append({"color": hex_color, "true_group": gi})
+    return tiles
+
+
+_RG_PLATE_GROUPS = [
+    ["#c0392b", "#e74c3c", "#e55039", "#d32f2f", "#f44336", "#b71c1c", "#ef9a9a", "#ef5350", "#c62828"],
+    ["#27ae60", "#2ecc71", "#43a047", "#388e3c", "#66bb6a", "#1b5e20", "#a5d6a7", "#4caf50", "#2e7d32"],
+    ["#1565c0", "#1976d2", "#1e88e5", "#2196f3", "#42a5f5", "#0d47a1", "#90caf9", "#64b5f6", "#1565c0"],
+    ["#6a1b9a", "#7b1fa2", "#8e24aa", "#9c27b0", "#ab47bc", "#4a148c", "#ce93d8", "#ba68c8", "#7b1fa2"],
+]
+
+_BY_PLATE_GROUPS = [
+    ["#1565c0", "#1976d2", "#1e88e5", "#2196f3", "#42a5f5", "#0d47a1", "#90caf9", "#64b5f6", "#1565c0"],
+    ["#f9a825", "#f57f17", "#ffb300", "#ffa000", "#ff8f00", "#e65100", "#ffe082", "#ffca28", "#ff8f00"],
+    ["#c0392b", "#e74c3c", "#e55039", "#d32f2f", "#f44336", "#b71c1c", "#ef9a9a", "#ef5350", "#c62828"],
+    ["#27ae60", "#2ecc71", "#43a047", "#388e3c", "#66bb6a", "#1b5e20", "#a5d6a7", "#4caf50", "#2e7d32"],
+]
+
+_CONTROL_PLATE_GROUPS = [
+    ["#c0392b", "#e74c3c", "#e55039", "#d32f2f", "#f44336", "#b71c1c", "#ef9a9a", "#ef5350", "#c62828"],
+    ["#1565c0", "#1976d2", "#1e88e5", "#2196f3", "#42a5f5", "#0d47a1", "#90caf9", "#64b5f6", "#1565c0"],
+    ["#27ae60", "#2ecc71", "#43a047", "#388e3c", "#66bb6a", "#1b5e20", "#a5d6a7", "#4caf50", "#2e7d32"],
+    ["#f9a825", "#f57f17", "#ffb300", "#ffa000", "#ff8f00", "#e65100", "#ffe082", "#ffca28", "#ff8f00"],
+]
+
+MOSAIC_PLATES = [
+    {
+        "id": 1,
+        "type": "control",
+        "tiles": _build_tiles(_CONTROL_PLATE_GROUPS),
+        "group_labels": ["Group A", "Group B", "Group C", "Group D"],
+        "group_swatches": ["#e74c3c", "#2196f3", "#2ecc71", "#ffb300"],
+    },
+    {
+        "id": 2,
+        "type": "rg",
+        "tiles": _build_tiles(_RG_PLATE_GROUPS),
+        "group_labels": ["Group A", "Group B", "Group C", "Group D"],
+        "group_swatches": ["#e74c3c", "#2ecc71", "#2196f3", "#9c27b0"],
+    },
+    {
+        "id": 3,
+        "type": "by",
+        "tiles": _build_tiles(_BY_PLATE_GROUPS),
+        "group_labels": ["Group A", "Group B", "Group C", "Group D"],
+        "group_swatches": ["#2196f3", "#ffb300", "#e74c3c", "#2ecc71"],
+    },
+]
+
+
+def _score_mosaic_plate(plate: dict, tile_records: list) -> dict:
+    """
+    Score one mosaic plate strictly from server-side tile ground truth,
+    ignoring any client-supplied true_group values.
+    """
+    color_to_group = {
+        t["color"].lower(): t["true_group"] for t in plate["tiles"]
+    }
+    ptype = plate["type"]
+
+    correct = 0
+    rg_errors = 0
+    tritan_errors = 0
+    unassigned = 0
+    total_assigned = 0
+
+    for rec in tile_records:
+        color = str(rec.get("color", "")).strip().lower()
+        tg = color_to_group[color]
+        ag = rec.get("assigned_group", -1)
+
+        if ag == -1:
+            unassigned += 1
+            continue
+
+        total_assigned += 1
+        if ag == tg:
+            correct += 1
+        else:
+            if ptype == "rg" and {tg, ag} == {0, 1}:
+                rg_errors += 1
+            elif ptype == "by" and {tg, ag} == {0, 1}:
+                tritan_errors += 1
+
+    return {
+        "correct": correct,
+        "total_assigned": total_assigned,
+        "rg_errors": rg_errors,
+        "tritan_errors": tritan_errors,
+        "unassigned": unassigned,
+    }
+
+
+def diagnose_mosaic(summary: dict) -> str:
+    """Produce a diagnosis string from aggregated mosaic scores."""
+    ctrl_acc = summary.get("control_accuracy", 1.0)
+    if ctrl_acc < 0.5:
+        return "Test Inconclusive (user may not have understood the task)"
+
+    rg_err = summary.get("total_rg_errors", 0)
+    trit_err = summary.get("total_tritan_errors", 0)
+    total_tiles = summary.get("total_tiles", 1)
+
+    rg_rate = rg_err / total_tiles
+    trit_rate = trit_err / total_tiles
+
+    if rg_rate >= 0.20 and trit_rate >= 0.20:
+        return "General Color Vision Deficiency (multiple axes affected)"
+    if rg_rate >= 0.25:
+        return "Significant Red-Green Color Vision Deficiency (Protan or Deutan)"
+    if rg_rate >= 0.12:
+        return "Mild Red-Green Color Vision Deficiency"
+    if trit_rate >= 0.25:
+        return "Significant Blue-Yellow Color Vision Deficiency (Tritanopia/Tritanomaly)"
+    if trit_rate >= 0.12:
+        return "Mild Blue-Yellow Color Vision Deficiency"
+    return "Normal Color Vision"
+
+
+@app.route("/mosaic", methods=["GET"])
+def mosaic():
+    plates_for_client = []
+    for plate in MOSAIC_PLATES:
+        shuffled_colors = [{"color": t["color"]} for t in plate["tiles"]]
+        secrets.SystemRandom().shuffle(shuffled_colors)
+        plates_for_client.append(
+            {
+                "id": plate["id"],
+                "type": plate["type"],
+                "tiles": shuffled_colors,
+                "group_labels": plate["group_labels"],
+                "group_swatches": plate["group_swatches"],
+            }
+        )
+    secrets.SystemRandom().shuffle(plates_for_client)
+    return render_template(
+        "mosaic.html",
+        questions_json=json.dumps(plates_for_client),
+        total_questions=len(plates_for_client),
+    )
+
+
+@app.route("/submit-mosaic", methods=["POST"])
+def submit_mosaic():
+    raw = request.form.get("mosaicAnswersJson", "")
+    try:
+        rounds = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return "Invalid Mosaic submission payload.", 400
+
+    if not isinstance(rounds, list) or not (1 <= len(rounds) <= len(MOSAIC_PLATES)):
+        return "Invalid Mosaic submission payload.", 400
+
+    plate_lookup = {p["id"]: p for p in MOSAIC_PLATES}
+    seen_plate_ids = set()
+
+    details = []
+    total_rg_errors = 0
+    total_tritan_errors = 0
+    total_correct = 0
+    total_tiles = 0
+    rg_correct = 0
+    rg_total = 0
+    by_correct = 0
+    by_total = 0
+    control_correct = 0
+    control_tiles = 0
+
+    for rnd in rounds:
+        if not isinstance(rnd, dict):
+            return "Invalid Mosaic round data.", 400
+        pid = rnd.get("id")
+        if isinstance(pid, bool) or not isinstance(pid, int) or pid in seen_plate_ids:
+            return "Invalid Mosaic plate identifier.", 400
+        plate = plate_lookup.get(pid)
+        if plate is None:
+            return "Unknown Mosaic plate.", 400
+        seen_plate_ids.add(pid)
+
+        tile_records = rnd.get("tiles")
+        if not isinstance(tile_records, list) or len(tile_records) != len(plate["tiles"]):
+            return "Invalid Mosaic tile count.", 400
+
+        expected_colors = Counter(t["color"].lower() for t in plate["tiles"])
+        submitted_colors = Counter()
+        clean_records = []
+        for rec in tile_records:
+            if not isinstance(rec, dict):
+                return "Invalid Mosaic tile entry.", 400
+            color = str(rec.get("color", "")).strip().lower()
+            ag = rec.get("assigned_group", -1)
+            if isinstance(ag, bool) or not isinstance(ag, int) or ag not in (-1, 0, 1, 2, 3):
+                return "Invalid Mosaic group assignment.", 400
+            submitted_colors[color] += 1
+            clean_records.append({"color": color, "assigned_group": ag})
+
+        if submitted_colors != expected_colors:
+            return "Mosaic tile set mismatch.", 400
+
+        ptype = plate["type"]
+        sc = _score_mosaic_plate(plate, clean_records)
+
+        round_tiles = sc["total_assigned"] + sc["unassigned"]
+        total_correct += sc["correct"]
+        total_rg_errors += sc["rg_errors"]
+        total_tritan_errors += sc["tritan_errors"]
+        total_tiles += round_tiles
+
+        if ptype == "rg":
+            rg_correct += sc["correct"]
+            rg_total += round_tiles
+        elif ptype == "by":
+            by_correct += sc["correct"]
+            by_total += round_tiles
+        elif ptype == "control":
+            control_correct += sc["correct"]
+            control_tiles += round_tiles
+
+        type_label = {
+            "rg": "Red-Green Plate",
+            "by": "Blue-Yellow Plate",
+            "control": "Control Plate",
+        }.get(ptype, ptype.title())
+
+        details.append(
+            {
+                "id": pid,
+                "type": ptype,
+                "label": type_label,
+                "correct": sc["correct"],
+                "total_assigned": sc["total_assigned"],
+                "rg_errors": sc["rg_errors"],
+                "tritan_errors": sc["tritan_errors"],
+                "unassigned": sc["unassigned"],
+                "is_correct": sc["correct"] >= (round_tiles * 0.75),
+                "user_answer": f"{sc['correct']} / {round_tiles} tiles correct",
+                "correct_answer": "All tiles correctly grouped",
+            }
+        )
+
+    ctrl_acc = (control_correct / control_tiles) if control_tiles else 1.0
+
+    summary = {
+        "total_tiles": total_tiles,
+        "total_correct": total_correct,
+        "total_rg_errors": total_rg_errors,
+        "total_tritan_errors": total_tritan_errors,
+        "control_accuracy": round(ctrl_acc, 3),
+        "rounds": len(rounds),
+        "correct": total_correct,
+        "total": total_tiles,
+        "rg_correct": rg_correct,
+        "rg_total": rg_total,
+        "by_correct": by_correct,
+        "by_total": by_total,
+    }
+
+    diagnosis = diagnose_mosaic(summary)
+
+    report = {
+        "test_name": "Mosaic Color Test",
+        "kind": "mosaic",
+        "details": details,
+        "summary": summary,
+        "diagnosis": diagnosis,
+        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+    store_report(report)
+    save_test_result(
+        test_type="mosaic",
+        score=total_correct,
+        total=total_tiles if total_tiles > 0 else 1,
+        diagnosis=diagnosis,
+        answers_json=json.dumps(details),
+        report_data=report,
+    )
+    return redirect(url_for("result"))
+
+
+# ---------------------------------------------------------------------------
+# OTP server-side workflow helpers
+# ---------------------------------------------------------------------------
+def _issue_otp(email: str, purpose: str, should_send: bool) -> tuple[bool, str, int]:
+    """
+    Enforce per-email cooldown and hourly cap, store HMAC-hashed OTP server-side,
+    and optionally dispatch email.
+    """
+    now = _utcnow()
+    cooldown_cutoff = (now - timedelta(seconds=OTP_RESEND_COOLDOWN_SECONDS)).isoformat()
+    hour_cutoff = (now - timedelta(hours=1)).isoformat()
+
+    with get_db() as conn:
+        recent = conn.execute(
+            "SELECT created_at FROM otp_codes "
+            "WHERE email = ? AND purpose = ? AND created_at > ? "
+            "ORDER BY id DESC LIMIT 1",
+            (email, purpose, cooldown_cutoff),
+        ).fetchone()
+        if recent:
+            return (
+                False,
+                f"Please wait {OTP_RESEND_COOLDOWN_SECONDS} seconds before requesting another code.",
+                429,
+            )
+
+        hourly_count = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM otp_codes "
+            "WHERE email = ? AND purpose = ? AND created_at > ?",
+            (email, purpose, hour_cutoff),
+        ).fetchone()["cnt"]
+        if hourly_count >= OTP_HOURLY_CAP:
+            return (
+                False,
+                "Too many verification requests. Please try again later.",
+                429,
+            )
+
+        # Invalidate previous unused codes for this email/purpose
+        conn.execute(
+            "UPDATE otp_codes SET used = 1 WHERE email = ? AND purpose = ? AND used = 0",
+            (email, purpose),
+        )
+
+        otp_code = f"{secrets.randbelow(900000) + 100000}"
+        if should_send:
+            code_hash = _otp_hmac(email, purpose, otp_code)
+        else:
+            # Unmatchable secret hash so non-eligible emails share identical DB state/cooldowns
+            code_hash = _otp_hmac(email, purpose, secrets.token_hex(16))
+
+        expires_at = (now + timedelta(minutes=OTP_EXPIRY_MINUTES)).isoformat()
+        conn.execute(
+            "INSERT INTO otp_codes (email, purpose, code_hash, expires_at, attempts, used, created_at) "
+            "VALUES (?, ?, ?, ?, 0, 0, ?)",
+            (email, purpose, code_hash, expires_at, now.isoformat()),
+        )
+
+    if should_send:
+        ok_flag, err_msg = _send_otp_email(email, otp_code)
+        if not ok_flag:
+            return False, err_msg, 500
+    return True, "", 200
+
+
+def _verify_otp_code(
+    email: str, purpose: str, code: str
+) -> tuple[bool, str | None, str, int]:
+    """Validate an OTP against server-side HMAC hash with attempt limit & expiry."""
+    now = _utcnow()
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, code_hash, expires_at, attempts, used "
+            "FROM otp_codes "
+            "WHERE email = ? AND purpose = ? AND used = 0 "
+            "ORDER BY id DESC LIMIT 1",
+            (email, purpose),
+        ).fetchone()
+
+        if not row:
+            return False, None, "Invalid or expired verification code.", 400
+
+        if now > datetime.fromisoformat(row["expires_at"]):
+            conn.execute("UPDATE otp_codes SET used = 1 WHERE id = ?", (row["id"],))
+            return False, None, "Code has expired. Please request a new one.", 400
+
+        if row["attempts"] >= OTP_MAX_ATTEMPTS:
+            conn.execute("UPDATE otp_codes SET used = 1 WHERE id = ?", (row["id"],))
+            return (
+                False,
+                None,
+                "Too many failed attempts. Please request a new code.",
+                429,
+            )
+
+        expected_hash = _otp_hmac(email, purpose, code)
+        if not (len(code) == 6 and code.isdigit()) or not hmac.compare_digest(
+            expected_hash, row["code_hash"]
+        ):
+            new_attempts = row["attempts"] + 1
+            exhausted = 1 if new_attempts >= OTP_MAX_ATTEMPTS else 0
+            conn.execute(
+                "UPDATE otp_codes SET attempts = ?, used = ? WHERE id = ?",
+                (new_attempts, exhausted, row["id"]),
+            )
+            if exhausted:
+                return (
+                    False,
+                    None,
+                    "Too many failed attempts. Please request a new code.",
+                    429,
+                )
+            return False, None, "Invalid or expired verification code.", 400
+
+        token = secrets.token_urlsafe(32)
+        verified_expires = (
+            now + timedelta(minutes=VERIFIED_TOKEN_EXPIRY_MINUTES)
+        ).isoformat()
+        conn.execute(
+            "UPDATE otp_codes SET used = 1, verified_token_hash = ?, "
+            "verified_expires_at = ?, token_used = 0 WHERE id = ?",
+            (_token_hash(token), verified_expires, row["id"]),
+        )
+        return True, token, "", 200
+
+
+def _consume_verified_token(
+    email: str, purpose: str, token: str, session_key: str
+) -> bool:
+    """Verify and atomically consume a single-use verification token."""
+    verified = session.pop(session_key, None)
+    if (
+        not verified
+        or not token
+        or verified.get("email") != email
+        or not hmac.compare_digest(str(verified.get("token", "")), token)
+    ):
+        return False
+
+    now = _utcnow()
+    token_digest = _token_hash(token)
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, verified_expires_at FROM otp_codes "
+            "WHERE email = ? AND purpose = ? AND verified_token_hash = ? AND token_used = 0 "
+            "ORDER BY id DESC LIMIT 1",
+            (email, purpose, token_digest),
+        ).fetchone()
+        if not row or not row["verified_expires_at"]:
+            return False
+        if now > datetime.fromisoformat(row["verified_expires_at"]):
+            conn.execute(
+                "UPDATE otp_codes SET token_used = 1 WHERE id = ?", (row["id"],)
+            )
+            return False
+        conn.execute(
+            "UPDATE otp_codes SET token_used = 1 WHERE id = ?", (row["id"],)
+        )
+    return True
+
+
+# ---------------------------------------------------------------------------
+# Auth & OTP routes
+# ---------------------------------------------------------------------------
+@app.route("/send-otp", methods=["POST"])
+@limiter.limit("3 per minute; 10 per hour")
+def send_otp():
+    """Generate a 6-digit OTP, store HMAC hash server-side, and email it."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(ok=False, error="Invalid JSON request."), 400
+
+    email = str(data.get("email") or "").strip().lower()
+    if not _validate_email(email):
+        return jsonify(ok=False, error="Please enter a valid email address."), 400
+
+    with get_db() as conn:
+        exists = conn.execute(
+            "SELECT id FROM users WHERE email = ?", (email,)
+        ).fetchone()
+
+    # Anti-enumeration: return identical response shape whether email exists or not
+    ok_flag, err_msg, status_code = _issue_otp(
+        email=email, purpose="signup", should_send=(exists is None)
+    )
+    if ok_flag:
+        return jsonify(
+            ok=True,
+            message="If this email is eligible, a verification code has been sent.",
+        )
+    return jsonify(ok=False, error=err_msg), status_code
+
+
+@app.route("/verify-otp", methods=["POST"])
+@limiter.limit("10 per minute; 30 per hour")
+def verify_otp():
+    """Validate the signup OTP and issue a short-lived single-use token."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(ok=False, error="Invalid JSON request."), 400
+
+    email = str(data.get("email") or "").strip().lower()
+    code = str(data.get("otp") or "").strip()
+    if not _validate_email(email):
+        return jsonify(ok=False, error="Invalid or expired verification code."), 400
+
+    ok_flag, token, err_msg, status_code = _verify_otp_code(email, "signup", code)
+    if not ok_flag:
+        return jsonify(ok=False, error=err_msg), status_code
+
+    session["otp_verified"] = {"email": email, "token": token}
+    return jsonify(ok=True, token=token)
+
+
+@app.route("/signup", methods=["GET", "POST"])
+@limiter.limit("5 per minute; 20 per hour", methods=["POST"])
+def signup():
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        username = request.form.get("username", "").strip().lower()
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        password2 = request.form.get("password2", "")
+        raw_age = request.form.get("age")
+        gender = (request.form.get("gender") or "").strip()
+        token = request.form.get("otp_token", "")
+
+        if not _validate_name(name):
+            return render_template(
+                "signup.html",
+                error="Please provide a valid name (1-100 characters).",
+            ), 400
+        if not _validate_username(username):
+            return render_template(
+                "signup.html",
+                error="Username must be 3-30 characters (letters, numbers, _, ., -).",
+            ), 400
+        if not _validate_email(email):
+            return render_template(
+                "signup.html", error="Please provide a valid email address."
+            ), 400
+
+        age_ok, age_val = _validate_age(raw_age)
+        if not age_ok:
+            return render_template(
+                "signup.html", error="Age must be a number between 1 and 120."
+            ), 400
+        if gender not in _ALLOWED_GENDERS:
+            return render_template(
+                "signup.html", error="Invalid gender selection."
+            ), 400
+
+        pw_err = _validate_password(password, username=username, email=email)
+        if pw_err:
+            return render_template("signup.html", error=pw_err), 400
+        if password != password2:
+            return render_template(
+                "signup.html", error="Passwords do not match."
+            ), 400
+
+        if not _consume_verified_token(email, "signup", token, "otp_verified"):
+            return render_template(
+                "signup.html",
+                error="Email verification expired or invalid. Please verify your email again.",
+            ), 400
+
+        hashed = generate_password_hash(password)
+        created_at = _utcnow().isoformat()
+        try:
+            with get_db() as conn:
+                conn.execute(
+                    "INSERT INTO users (name, username, email, password, age, gender, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (name, username, email, hashed, age_val, gender or None, created_at),
+                )
+            flash("Account created successfully! Please log in.", "success")
+            return redirect(url_for("login"))
+        except sqlite3.IntegrityError:
+            # Generic conflict message to avoid username/email enumeration
+            return render_template(
+                "signup.html",
+                error="Unable to create account with the provided details. Please check your input or log in.",
+            ), 409
+
+    return render_template("signup.html")
+
+
+def _is_ip_locked(conn, ip_addr: str, now: datetime) -> bool:
+    row = conn.execute(
+        "SELECT failed_count, locked_until FROM login_attempts WHERE ip = ?",
+        (ip_addr,),
+    ).fetchone()
+    if row and row["locked_until"]:
+        if now < datetime.fromisoformat(row["locked_until"]):
+            return True
+    return False
+
+
+def _record_failed_ip_attempt(conn, ip_addr: str, now: datetime) -> None:
+    row = conn.execute(
+        "SELECT failed_count FROM login_attempts WHERE ip = ?", (ip_addr,)
+    ).fetchone()
+    new_count = (row["failed_count"] if row else 0) + 1
+    locked_until = None
+    if new_count >= LOGIN_MAX_FAILS_LOCKOUT * 2:
+        locked_until = (now + timedelta(seconds=LOGIN_LOCKOUT_SECONDS * 2)).isoformat()
+    elif new_count >= LOGIN_MAX_FAILS_LOCKOUT:
+        locked_until = (now + timedelta(seconds=LOGIN_LOCKOUT_SECONDS)).isoformat()
+    conn.execute(
+        """
+        INSERT INTO login_attempts (ip, failed_count, locked_until, last_attempt_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(ip) DO UPDATE SET
+            failed_count = excluded.failed_count,
+            locked_until = excluded.locked_until,
+            last_attempt_at = excluded.last_attempt_at
+        """,
+        (ip_addr, new_count, locked_until, now.isoformat()),
+    )
+
+
+@app.route("/login", methods=["GET", "POST"])
+@limiter.limit("10 per minute; 30 per hour", methods=["POST"])
+def login():
+    if request.method == "POST":
+        identity = request.form.get("login_identity", "").strip().lower()
+        password = request.form.get("password", "")
+        if not identity or not password or len(identity) > 254 or len(password) > 128:
+            return render_template(
+                "login.html", error="Invalid username/email or password."
+            ), 401
+
+        now = _utcnow()
+        ip_addr = get_remote_address() or "unknown"
+
+        with get_db() as conn:
+            if _is_ip_locked(conn, ip_addr, now):
+                check_password_hash(_DUMMY_PASSWORD_HASH, password)
+                return render_template(
+                    "login.html",
+                    error="Too many failed login attempts. Please try again later.",
+                ), 429
+
+            user_row = conn.execute(
+                "SELECT * FROM users WHERE email = ? OR username = ?",
+                (identity, identity),
+            ).fetchone()
+
+            if user_row is None:
+                # Constant-time mitigation against username/email enumeration
+                check_password_hash(_DUMMY_PASSWORD_HASH, password)
+                _record_failed_ip_attempt(conn, ip_addr, now)
+                return render_template(
+                    "login.html", error="Invalid username/email or password."
+                ), 401
+
+            if user_row["locked_until"] and now < datetime.fromisoformat(
+                user_row["locked_until"]
+            ):
+                check_password_hash(_DUMMY_PASSWORD_HASH, password)
+                _record_failed_ip_attempt(conn, ip_addr, now)
+                return render_template(
+                    "login.html",
+                    error="Too many failed login attempts. Please try again later.",
+                ), 429
+
+            if not check_password_hash(user_row["password"], password):
+                fails = (user_row["failed_login_attempts"] or 0) + 1
+                acct_locked = None
+                if fails >= LOGIN_MAX_FAILS_LOCKOUT:
+                    multiplier = min(4, fails - LOGIN_MAX_FAILS_LOCKOUT + 1)
+                    acct_locked = (
+                        now + timedelta(seconds=LOGIN_LOCKOUT_SECONDS * multiplier)
+                    ).isoformat()
+                conn.execute(
+                    "UPDATE users SET failed_login_attempts = ?, locked_until = ? WHERE id = ?",
+                    (fails, acct_locked, user_row["id"]),
+                )
+                _record_failed_ip_attempt(conn, ip_addr, now)
+                return render_template(
+                    "login.html", error="Invalid username/email or password."
+                ), 401
+
+            # Successful authentication: reset lockout counters
+            conn.execute(
+                "UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = ?",
+                (user_row["id"],),
+            )
+            conn.execute("DELETE FROM login_attempts WHERE ip = ?", (ip_addr,))
+
+            guest_ids = list(session.get("guest_test_ids") or [])
+            if session.get("guest_test_id") is not None:
+                guest_ids.append(session.get("guest_test_id"))
+            pending_download = session.get("pending_download")
+
+            # Regenerate session state cleanly to prevent session fixation
+            session.clear()
+            session.permanent = True
+            session["user_id"] = user_row["id"]
+            session["user_name"] = user_row["username"]
+            session["session_version"] = user_row["session_version"]
+
+            for gid in set(guest_ids):
+                if isinstance(gid, int) and not isinstance(gid, bool):
+                    conn.execute(
+                        "UPDATE test_results SET user_id = ?, username = ? "
+                        "WHERE id = ? AND user_id IS NULL",
+                        (user_row["id"], user_row["username"], gid),
+                    )
+
+        if isinstance(pending_download, dict):
+            ep = pending_download.get("endpoint")
+            rid = pending_download.get("id")
+            if ep in _ALLOWED_DOWNLOAD_ENDPOINTS and (
+                rid is None or (isinstance(rid, int) and not isinstance(rid, bool))
+            ):
+                session["auto_download"] = {"endpoint": ep, "id": rid}
+
+        return redirect(url_for("dashboard"))
+
+    return render_template("login.html")
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    session.clear()
+    return redirect(url_for("index"))
+
+
+# Forgot Password Routes
+@app.route("/forgot-password", methods=["GET", "POST"])
+@limiter.limit("5 per minute; 15 per hour", methods=["POST"])
+def forgot_password():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        password2 = request.form.get("password2", "")
+        token = request.form.get("reset_token", "")
+
+        if not _validate_email(email) or not password:
+            return render_template(
+                "forgot_password.html", error="Missing or invalid fields."
+            ), 400
+        pw_err = _validate_password(password, email=email)
+        if pw_err:
+            return render_template("forgot_password.html", error=pw_err), 400
+        if password != password2:
+            return render_template(
+                "forgot_password.html", error="Passwords do not match."
+            ), 400
+
+        if not _consume_verified_token(email, "reset", token, "reset_verified"):
+            return render_template(
+                "forgot_password.html",
+                error="Session expired or invalid token. Please try again.",
+            ), 400
+
+        hashed = generate_password_hash(password)
+        with get_db() as conn:
+            conn.execute(
+                "UPDATE users SET password = ?, session_version = session_version + 1, "
+                "failed_login_attempts = 0, locked_until = NULL WHERE email = ?",
+                (hashed, email),
+            )
+
+        session.clear()
+        flash(
+            "Password updated successfully! Please login with your new password.",
+            "success",
+        )
+        return redirect(url_for("login"))
+
+    return render_template("forgot_password.html")
+
+
+@app.route("/send-reset-otp", methods=["POST"])
+@limiter.limit("3 per minute; 10 per hour")
+def send_reset_otp():
+    """Send a reset OTP if the email exists; always respond uniformly."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(ok=False, error="Invalid JSON request."), 400
+
+    email = str(data.get("email") or "").strip().lower()
+    if not _validate_email(email):
+        return jsonify(ok=False, error="Please enter a valid email address."), 400
+
+    with get_db() as conn:
+        exists = conn.execute(
+            "SELECT id FROM users WHERE email = ?", (email,)
+        ).fetchone()
+
+    ok_flag, err_msg, status_code = _issue_otp(
+        email=email, purpose="reset", should_send=(exists is not None)
+    )
+    if ok_flag:
+        return jsonify(
+            ok=True,
+            message="If an account exists for this email, a verification code has been sent.",
+        )
+    return jsonify(ok=False, error=err_msg), status_code
+
+
+@app.route("/verify-reset-otp", methods=["POST"])
+@limiter.limit("10 per minute; 30 per hour")
+def verify_reset_otp():
+    """Validate the reset OTP."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(ok=False, error="Invalid JSON request."), 400
+
+    email = str(data.get("email") or "").strip().lower()
+    code = str(data.get("otp") or "").strip()
+    if not _validate_email(email):
+        return jsonify(ok=False, error="Invalid or expired verification code."), 400
+
+    ok_flag, token, err_msg, status_code = _verify_otp_code(email, "reset", code)
+    if not ok_flag:
+        return jsonify(ok=False, error=err_msg), status_code
+
+    session["reset_verified"] = {"email": email, "token": token}
+    return jsonify(ok=True, token=token)
+
+
+# Main pages
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+
+@app.route("/dashboard")
+def dashboard():
+    user_id = session.get("user_id")
+    user_history = []
+    global_stats = None
+
+    raw_auto = session.pop("auto_download", None)
+    auto_download_url = None
+    if isinstance(raw_auto, dict):
+        ep = raw_auto.get("endpoint")
+        rid = raw_auto.get("id")
+        if ep in _ALLOWED_DOWNLOAD_ENDPOINTS:
+            if rid is not None and isinstance(rid, int) and not isinstance(rid, bool):
+                auto_download_url = url_for(ep, id=rid)
+            elif rid is None:
+                auto_download_url = url_for(ep)
+
+    with get_db() as conn:
+        if user_id:
+            rows = conn.execute(
+                "SELECT id, test_type, score, total_questions, diagnosis, timestamp "
+                "FROM test_results WHERE user_id = ? ORDER BY id DESC LIMIT 5",
+                (user_id,),
+            ).fetchall()
+            user_history = [dict(row) for row in rows]
+        else:
+            total_tests = conn.execute("SELECT COUNT(*) FROM test_results").fetchone()[0]
+            stats_rows = conn.execute(
+                "SELECT diagnosis, COUNT(*) as count FROM test_results GROUP BY diagnosis"
+            ).fetchall()
+            merged_stats = {}
+            for row in stats_rows:
+                raw_diag = row["diagnosis"] if row["diagnosis"] else "Normal Color Vision"
+                clean_diag = (
+                    raw_diag.replace("blind", "Blind").replace("weak", "Weak").strip()
+                )
+                merged_stats[clean_diag] = merged_stats.get(clean_diag, 0) + row["count"]
+
+            global_stats = {
+                "total": total_tests,
+                "labels": list(merged_stats.keys()),
+                "data": list(merged_stats.values()),
+            }
+
+    return render_template(
+        "dashboard.html",
+        user_history=user_history,
+        global_stats=global_stats,
+        auto_download=auto_download_url,
+    )
+
+
+@app.route("/about")
+def about():
+    return render_template("about.html")
+
+
+@app.route("/simulation")
+def simulation():
+    return render_template("simulation.html")
+
+
+@app.route("/reports")
+def reports():
+    user_id = session.get("user_id")
+    if not user_id:
+        return render_template(
+            "reports.html",
+            tests=[],
+            total_count=0,
+            ishihara_count=0,
+            d15_count=0,
+            mosaic_count=0,
+        )
+
+    tests = get_all_test_results(user_id)
+    ishihara_count = sum(1 for t in tests if t.get("test_type") == "ishihara")
+    d15_count = sum(1 for t in tests if t.get("test_type") == "d15")
+    mosaic_count = sum(1 for t in tests if t.get("test_type") == "mosaic")
+    tests_safe = [
+        {
+            "id": t["id"],
+            "test_type": t["test_type"],
+            "score": t["score"],
+            "total_questions": t["total_questions"],
+            "diagnosis": t["diagnosis"],
+            "timestamp": t["timestamp"],
+        }
+        for t in tests
+    ]
+
+    return render_template(
+        "reports.html",
+        tests=tests_safe,
+        total_count=len(tests_safe),
+        ishihara_count=ishihara_count,
+        d15_count=d15_count,
+        mosaic_count=mosaic_count,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Data & account deletion controls (privacy / user ownership)
+# ---------------------------------------------------------------------------
+@app.route("/reports/<int:report_id>/delete", methods=["POST"])
+@limiter.limit("20 per hour")
+def delete_report(report_id):
+    user_id = session.get("user_id")
+    if not user_id:
+        abort(404)
+
+    row = _get_authorized_report(report_id)
+    if not row:
+        abort(404)
+
+    password = request.form.get("password", "")
+    if not password or len(password) > 128:
+        flash("Please enter your password to confirm deletion.", "error")
+        return redirect(url_for("reports"))
+
+    with get_db() as conn:
+        user_row = conn.execute(
+            "SELECT password FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+        if not user_row or not check_password_hash(user_row["password"], password):
+            flash("Incorrect password. Report was not deleted.", "error")
+            return redirect(url_for("reports"))
+
+        conn.execute(
+            "DELETE FROM test_results WHERE id = ? AND user_id = ?",
+            (report_id, user_id),
+        )
+
+    flash("Test result deleted.", "success")
+    return redirect(url_for("reports"))
+
+
+@app.route("/account/delete", methods=["POST"])
+@limiter.limit("5 per hour")
+def delete_account():
+    user_id = session.get("user_id")
+    if not user_id:
+        return redirect(url_for("login"))
+
+    password = request.form.get("password", "")
+    if not password or len(password) > 128:
+        flash("Please enter your password to delete your account.", "error")
+        return redirect(url_for("reports"))
+
+    with get_db() as conn:
+        user_row = conn.execute(
+            "SELECT email, password FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+        if not user_row or not check_password_hash(user_row["password"], password):
+            flash("Incorrect password. Account was not deleted.", "error")
+            return redirect(url_for("reports"))
+
+        conn.execute("DELETE FROM test_results WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM otp_codes WHERE email = ?", (user_row["email"],))
+        conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+
+    session.clear()
+    flash("Your account and all test results have been permanently deleted.", "success")
+    return redirect(url_for("index"))
+
+
+# Ishihara test
+@app.route("/test")
+def test():
+    """Select 10 random plates from the 15-plate bank without exposing answers."""
+    TARGET = 10
+    rng = secrets.SystemRandom()
+
+    diagnostic_plates = [p for p in ISHIHARA_PLATES if p["type"] == "diagnostic"]
+    transformation_plates = [
+        p for p in ISHIHARA_PLATES if p["type"] == "transformation"
+    ]
+    vanishing_plates = [p for p in ISHIHARA_PLATES if p["type"] == "vanishing"]
+
+    selected = list(diagnostic_plates)
+    transform_pick = rng.sample(
+        transformation_plates, min(2, len(transformation_plates))
+    )
+    selected.extend(transform_pick)
+
+    remaining_pool = [
+        p for p in transformation_plates if p not in transform_pick
+    ] + vanishing_plates
+    remaining_needed = TARGET - len(selected)
+    if remaining_needed > 0:
+        selected.extend(
+            rng.sample(remaining_pool, min(remaining_needed, len(remaining_pool)))
+        )
+
+    rng.shuffle(selected)
+
+    client_plates = [
+        {
+            "id": p["id"],
+            "image": p["image"],
+            "description": p["description"],
+        }
+        for p in selected
+    ]
+
+    return render_template(
+        "test.html",
+        plates=client_plates,
+        plates_json=json.dumps(client_plates),
+        total_questions=len(client_plates),
+    )
+
+
+@app.route("/ishihara-submit", methods=["POST"])
+def ishihara_submit():
+    """Score Ishihara answers strictly server-side from ISHIHARA_PLATES."""
+    raw = request.form.get("answersJson", "")
+    try:
+        answers_list = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return "Invalid Ishihara submission payload.", 400
+
+    if not isinstance(answers_list, list) or not (
+        1 <= len(answers_list) <= len(ISHIHARA_PLATES)
+    ):
+        return "Invalid Ishihara answers list.", 400
+
+    plate_map = {p["id"]: p for p in ISHIHARA_PLATES}
+    seen_plates = set()
+
+    normal_score = protan_score = deutan_score = 0
+    scored_answers = []
+
+    for entry in answers_list:
+        if not isinstance(entry, dict):
+            return "Invalid Ishihara answer entry.", 400
+        plate_id = entry.get("plateId")
+        if (
+            isinstance(plate_id, bool)
+            or not isinstance(plate_id, int)
+            or plate_id in seen_plates
+        ):
+            return "Invalid or duplicate plate identifier.", 400
+        plate = plate_map.get(plate_id)
+        if plate is None:
+            return "Unknown Ishihara plate identifier.", 400
+        seen_plates.add(plate_id)
+
+        user_answer = str(entry.get("userAnswer", "")).strip()[:20]
+        pts = _score_plate(plate, user_answer)
+        normal_score += pts["normal_point"]
+        protan_score += pts["protan_point"]
+        deutan_score += pts["deutan_point"]
+
+        scored_answers.append(
+            {
+                "plateId": plate_id,
+                "question": plate.get("description", f"Plate {plate_id}"),
+                "userAnswer": user_answer,
+                "correctAnswer": plate["normal_answer"] or "(nothing)",
+                "result": pts["result"],
+            }
+        )
+
+    total_questions = len(scored_answers)
+    diagnosis = build_ishihara_diagnosis(
+        normal_score, protan_score, deutan_score, total_questions, scored_answers
+    )
+    percentage = (
+        round((normal_score / total_questions) * 100) if total_questions else 0
+    )
+
+    report = {
+        "test_name": "Ishihara Color Vision Test",
+        "kind": "ishihara",
+        "details": {
+            "normal_score": normal_score,
+            "protan_score": protan_score,
+            "deutan_score": deutan_score,
+            "total_questions": total_questions,
+            "percentage": percentage,
+            "correct_count": normal_score,
+            "answers": scored_answers,
+        },
+        "summary": {
+            "correct": normal_score,
+            "total": total_questions,
+        },
+        "diagnosis": diagnosis,
+        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+    store_report(report)
+    save_test_result(
+        test_type="ishihara",
+        score=normal_score,
+        total=total_questions,
+        diagnosis=diagnosis,
+        answers_json=json.dumps(scored_answers),
+        report_data=report,
+    )
+    return redirect(url_for("result"))
+
+
+# Farnsworth D-15 test routes
+@app.route("/d15", methods=["GET"])
+def d15():
+    """Render the Farnsworth D-15 drag-and-drop arrangement test."""
+    return render_template("d15.html")
+
+
+@app.route("/submit-d15", methods=["POST"])
+def submit_d15():
+    """Validate and score a D-15 arrangement strictly server-side."""
+    raw = request.form.get("disc_order", "")
+    try:
+        parsed = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return "Invalid D-15 submission payload.", 400
+
+    if not isinstance(parsed, list) or len(parsed) != 16:
+        return "Invalid D-15 arrangement length.", 400
+
+    user_order = []
+    for item in parsed:
+        if isinstance(item, bool) or not isinstance(item, int):
+            return "Invalid cap identifier in D-15 submission.", 400
+        user_order.append(item)
+
+    if (
+        set(user_order) != set(CORRECT_D15_ORDER)
+        or user_order[0] != 0
+        or user_order[15] != 15
+    ):
+        return "Invalid D-15 cap permutation.", 400
+
+    summary = score_d15(user_order)
+    diagnosis = diagnose_d15(summary)
+
+    report = {
+        "test_name": "Farnsworth D-15 Color Vision Test",
+        "kind": "d15",
+        "details": summary,
+        "summary": summary,
+        "diagnosis": diagnosis,
+        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+    store_report(report)
+    save_test_result(
+        test_type="d15",
+        score=max(0, 100 - summary["total_error_score"]),
+        total=100,
+        diagnosis=diagnosis,
+        answers_json=json.dumps(summary["sequence"]),
+        report_data=report,
+    )
+    return redirect(url_for("result"))
+
+
+# Result & report views
+@app.route("/result")
+def result():
+    report = session.get("last_report")
+    if not report:
+        return redirect(url_for("index"))
+    return render_template(
+        "result.html", report=report, from_history=False, report_id=None
+    )
+
+
+@app.route("/report/<int:report_id>")
+def report_detail(report_id):
+    """View full report for a specific test result owned by the current user/guest."""
+    row = _get_authorized_report(report_id)
+    if not row:
+        abort(404)
+
+    report_data = None
+    if row.get("report_data"):
+        try:
+            report_data = json.loads(row["report_data"])
+        except (json.JSONDecodeError, TypeError):
+            pass
+
+    if not report_data:
+        kind = row["test_type"]
+        report_data = {
+            "test_name": f"{row['test_type'].title()} Test",
+            "kind": kind,
+            "diagnosis": row["diagnosis"],
+            "timestamp": row["timestamp"],
+        }
+
+        if kind == "d15":
+            full_order = list(range(16))
+            if row.get("answers_json"):
+                try:
+                    sequence = json.loads(row["answers_json"])
+                    full_order = [item["cap_id"] for item in sequence]
+                except (json.JSONDecodeError, TypeError, KeyError):
+                    pass
+            rebuilt_summary = score_d15(full_order)
+            report_data["summary"] = rebuilt_summary
+            report_data["details"] = rebuilt_summary
+
+        elif kind == "mosaic":
+            details_list = []
+            if row.get("answers_json"):
+                try:
+                    details_list = json.loads(row["answers_json"])
+                except (json.JSONDecodeError, TypeError):
+                    pass
+            rg_rounds = [a for a in details_list if a.get("type") == "rg"]
+            by_rounds = [a for a in details_list if a.get("type") == "by"]
+            rg_total = sum(
+                a.get("total_assigned", 0) + a.get("unassigned", 0)
+                for a in rg_rounds
+            ) or len(rg_rounds)
+            by_total = sum(
+                a.get("total_assigned", 0) + a.get("unassigned", 0)
+                for a in by_rounds
+            ) or len(by_rounds)
+            rg_correct = sum(a.get("correct", 0) for a in rg_rounds)
+            by_correct = sum(a.get("correct", 0) for a in by_rounds)
+            total_correct = sum(a.get("correct", 0) for a in details_list)
+            total_tiles = (
+                sum(
+                    a.get("total_assigned", 0) + a.get("unassigned", 0)
+                    for a in details_list
+                )
+                or row["total_questions"]
+            )
+            summary = {
+                "correct": total_correct,
+                "total": total_tiles,
+                "rg_correct": rg_correct,
+                "rg_total": rg_total,
+                "by_correct": by_correct,
+                "by_total": by_total,
+                "total_correct": total_correct,
+                "total_tiles": total_tiles,
+                "total_rg_errors": sum(a.get("rg_errors", 0) for a in details_list),
+                "total_tritan_errors": sum(
+                    a.get("tritan_errors", 0) for a in details_list
+                ),
+                "control_accuracy": 1.0,
+                "rounds": len(details_list),
+            }
+            report_data["summary"] = summary
+            report_data["details"] = details_list
+
+        else:
+            answers = []
+            if row.get("answers_json"):
+                try:
+                    answers = json.loads(row["answers_json"])
+                except (json.JSONDecodeError, TypeError):
+                    pass
+            report_data["details"] = {
+                "normal_score": row["score"],
+                "total_questions": row["total_questions"],
+                "percentage": (
+                    round((row["score"] / row["total_questions"]) * 100)
+                    if row["total_questions"]
+                    else 0
+                ),
+                "answers": answers,
+            }
+            report_data["summary"] = {
+                "correct": row["score"],
+                "total": row["total_questions"],
+            }
+
+    return render_template(
+        "result.html", report=report_data, from_history=True, report_id=report_id
+    )
+
+
+def _handle_pdf_download(expected_kind: str | None, default_filename: str):
+    """Shared authorization and PDF download helper."""
+    report_id = request.args.get("id", type=int)
+
+    if not session.get("user_id"):
+        # Store only allow-listed endpoint + integer id (never raw URLs)
+        session["pending_download"] = {
+            "endpoint": request.endpoint,
+            "id": report_id,
+        }
+        return redirect(url_for("login"))
+
+    if report_id is not None:
+        row = _get_authorized_report(report_id)
+        if not row or not row.get("report_data"):
+            abort(404)
+        try:
+            report = json.loads(row["report_data"])
+        except (json.JSONDecodeError, TypeError):
+            abort(404)
+        if expected_kind and report.get("kind") != expected_kind:
+            abort(404)
+        return _generate_pdf_report(
+            report, default_filename, owner_user_id=row.get("user_id")
+        )
+
+    report = session.get("last_report")
+    if not report:
+        return redirect(url_for("index"))
+    if expected_kind and report.get("kind") != expected_kind:
+        return redirect(url_for("index"))
+    return _generate_pdf_report(
+        report, default_filename, owner_user_id=session.get("user_id")
+    )
+
+
+# PDF download routes
+@app.route("/download-ishihara-report")
+@limiter.limit("15 per minute; 60 per hour")
+def download_ishihara_report():
+    return _handle_pdf_download("ishihara", "ishihara_report.pdf")
+
+
+@app.route("/download-report")
+@limiter.limit("15 per minute; 60 per hour")
+def download_report():
+    return _handle_pdf_download(None, "color_vision_report.pdf")
+
+
+@app.route("/download-mosaic-report")
+@limiter.limit("15 per minute; 60 per hour")
+def download_mosaic_report():
+    return _handle_pdf_download("mosaic", "mosaic_report.pdf")
+
+
+# PDF generation
+def _generate_pdf_report(report: dict, filename: str, owner_user_id: int | None = None):
+    """Generate a PDF report using reportlab."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import inch
+    from reportlab.platypus import (
+        HRFlowable,
+        Paragraph,
+        SimpleDocTemplate,
+        Spacer,
+        Table,
+        TableStyle,
+    )
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=letter,
+        rightMargin=inch * 0.75,
+        leftMargin=inch * 0.75,
+        topMargin=inch * 0.75,
+        bottomMargin=inch * 0.75,
+    )
+
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        "ReportTitle",
+        parent=styles["Title"],
+        fontSize=18,
+        spaceAfter=6,
+        textColor=colors.HexColor("#1a1a2e"),
+    )
+    heading_style = ParagraphStyle(
+        "SectionHeading",
+        parent=styles["Heading2"],
+        fontSize=13,
+        spaceBefore=12,
+        spaceAfter=4,
+        textColor=colors.HexColor("#16213e"),
+    )
+
+    story = []
+    safe_test_name = xml_escape(str(report.get("test_name", "Unknown")))
+    story.append(Paragraph("Color Blindness Detection System", title_style))
+    story.append(Paragraph(f"Test: {safe_test_name}", styles["Heading2"]))
+    story.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor("#cccccc")))
+    story.append(Spacer(1, 8))
+
+    lookup_user_id = owner_user_id if owner_user_id is not None else session.get("user_id")
+    if lookup_user_id:
+        with get_db() as conn:
+            user_info = conn.execute(
+                "SELECT name, username, email, age, gender FROM users WHERE id = ?",
+                (lookup_user_id,),
+            ).fetchone()
+
+        if user_info:
+            story.append(Paragraph("Patient Information", heading_style))
+            patient_data = [
+                ["Name", str(user_info["name"] or "-")],
+                ["Username", str(user_info["username"] or "-")],
+                ["Email", str(user_info["email"] or "-")],
+                ["Age", str(user_info["age"]) if user_info["age"] else "-"],
+                ["Gender", str(user_info["gender"] or "-")],
+            ]
+            patient_table = Table(patient_data, colWidths=[1.8 * inch, 5 * inch])
+            patient_table.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#e8eaf6")),
+                        ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+                        ("FONTSIZE", (0, 0), (-1, -1), 11),
+                        (
+                            "ROWBACKGROUNDS",
+                            (1, 0),
+                            (-1, -1),
+                            [colors.white, colors.HexColor("#f5f5f5")],
+                        ),
+                        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
+                        ("TOPPADDING", (0, 0), (-1, -1), 6),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                    ]
+                )
+            )
+            story.append(patient_table)
+            story.append(Spacer(1, 14))
+
+    story.append(Paragraph("Diagnosis Overview", heading_style))
+    diagnosis = str(report.get("diagnosis", "-"))
+    timestamp = str(report.get("timestamp", "-"))
+    kind = report.get("kind", "")
+
+    summary_data = [
+        ["Diagnosis", diagnosis],
+        ["Date / Time", timestamp],
+    ]
+    summary_table = Table(summary_data, colWidths=[1.8 * inch, 5 * inch])
+    summary_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#e8eaf6")),
+                ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 11),
+                (
+                    "ROWBACKGROUNDS",
+                    (1, 0),
+                    (-1, -1),
+                    [colors.white, colors.HexColor("#f5f5f5")],
+                ),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ]
+        )
+    )
+    story.append(summary_table)
+    story.append(Spacer(1, 14))
+
+    if kind == "d15":
+        summary = report.get("summary", {})
+        story.append(Paragraph("Score Summary", heading_style))
+        score_data = [
+            ["Metric", "Result"],
+            ["Total Error Score", str(summary.get("total_error_score", 0))],
+            ["Confusion Crossings", str(summary.get("crossings", 0))],
+            ["Dominant Axis", str(summary.get("confusion_axis") or "None")],
+        ]
+        ax = summary.get("axis_crossings", {})
+        for axis_name, cnt in ax.items():
+            score_data.append([f"  {axis_name} axis crossings", str(cnt)])
+
+        score_table = Table(score_data, colWidths=[2.5 * inch, 4.3 * inch])
+        score_table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#3949ab")),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 11),
+                    (
+                        "ROWBACKGROUNDS",
+                        (0, 1),
+                        (-1, -1),
+                        [colors.white, colors.HexColor("#f5f5f5")],
+                    ),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ]
+            )
+        )
+        story.append(score_table)
+        story.append(Spacer(1, 14))
+
+        story.append(Paragraph("Arrangement Sequence", heading_style))
+        seq = summary.get("sequence", [])
+        q_data = [["Position", "Cap ID", "Step Error"]]
+        for item in seq:
+            q_data.append(
+                [
+                    str(item.get("position", "")),
+                    f"Cap {item.get('cap_id', '')}",
+                    str(item.get("step_error", 0)),
+                ]
+            )
+        q_table = Table(q_data, colWidths=[1.2 * inch, 2.0 * inch, 1.5 * inch])
+        result_colors = [
+            (
+                "TEXTCOLOR",
+                (2, i + 1),
+                (2, i + 1),
+                colors.HexColor("#2e7d32")
+                if row[2] == "0"
+                else colors.HexColor("#c62828"),
+            )
+            for i, row in enumerate(q_data[1:])
+        ]
+        q_table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#3949ab")),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 10),
+                    (
+                        "ROWBACKGROUNDS",
+                        (0, 1),
+                        (-1, -1),
+                        [colors.white, colors.HexColor("#f5f5f5")],
+                    ),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 5),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                ]
+                + result_colors
+            )
+        )
+        story.append(q_table)
+
+    elif kind == "ishihara":
+        details = report.get("details", {})
+        total_q = details.get("total_questions", 0)
+        correct = details.get("normal_score", details.get("correct_count", 0))
+        percentage = details.get("percentage", 0)
+
+        story.append(Paragraph("Score Summary", heading_style))
+        score_data = [
+            ["Metric", "Result"],
+            ["Total Questions", str(total_q)],
+            ["Correct Answers", str(correct)],
+            ["Score", f"{correct} / {total_q}"],
+            ["Accuracy", f"{percentage}%"],
+            ["Protan Matches", str(details.get("protan_score", 0))],
+            ["Deutan Matches", str(details.get("deutan_score", 0))],
+        ]
+        score_table = Table(score_data, colWidths=[2.5 * inch, 4.3 * inch])
+        score_table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#3949ab")),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 11),
+                    (
+                        "ROWBACKGROUNDS",
+                        (0, 1),
+                        (-1, -1),
+                        [colors.white, colors.HexColor("#f5f5f5")],
+                    ),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ]
+            )
+        )
+        story.append(score_table)
+        story.append(Spacer(1, 14))
+
+        answers = details.get("answers", [])
+        if answers:
+            story.append(Paragraph("Answer Table", heading_style))
+            a_data = [["Question", "Your Answer", "Correct Answer", "Result"]]
+            for a in answers:
+                user_ans = str(a.get("userAnswer", ""))
+                correct_ans = str(a.get("correctAnswer", ""))
+                is_right = a.get("result", "") == "normal"
+                a_data.append(
+                    [
+                        str(a.get("question", "")),
+                        user_ans,
+                        correct_ans,
+                        "Correct" if is_right else "Incorrect",
+                    ]
+                )
+            a_table = Table(
+                a_data, colWidths=[1.5 * inch, 1.8 * inch, 1.8 * inch, 1.7 * inch]
+            )
+            result_colors = [
+                (
+                    "TEXTCOLOR",
+                    (3, i + 1),
+                    (3, i + 1),
+                    colors.HexColor("#2e7d32")
+                    if row[3] == "Correct"
+                    else colors.HexColor("#c62828"),
+                )
+                for i, row in enumerate(a_data[1:])
+            ]
+            a_table.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#3949ab")),
+                        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                        ("FONTSIZE", (0, 0), (-1, -1), 10),
+                        (
+                            "ROWBACKGROUNDS",
+                            (0, 1),
+                            (-1, -1),
+                            [colors.white, colors.HexColor("#f5f5f5")],
+                        ),
+                        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
+                        ("TOPPADDING", (0, 0), (-1, -1), 5),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                    ]
+                    + result_colors
+                )
+            )
+            story.append(a_table)
+
+    elif kind == "mosaic":
+        summary = report.get("summary", {})
+        story.append(Paragraph("Score Summary", heading_style))
+
+        total_tiles = summary.get("total_tiles", summary.get("total", 0))
+        total_correct = summary.get("total_correct", summary.get("correct", 0))
+        rg_correct = summary.get("rg_correct", 0)
+        rg_total = summary.get("rg_total", 0)
+        by_correct = summary.get("by_correct", 0)
+        by_total = summary.get("by_total", 0)
+        rg_errors = summary.get("total_rg_errors", 0)
+        trit_errors = summary.get("total_tritan_errors", 0)
+        ctrl_acc = summary.get("control_accuracy", 1.0)
+
+        score_data = [
+            ["Metric", "Result"],
+            ["Total Tiles", str(total_tiles)],
+            ["Correctly Grouped", str(total_correct)],
+            ["Red-Green Plate", f"{rg_correct} / {rg_total} correct"],
+            ["Blue-Yellow Plate", f"{by_correct} / {by_total} correct"],
+            ["Red-Green Confusions", str(rg_errors)],
+            ["Blue-Yellow Confusions", str(trit_errors)],
+            ["Control Accuracy", f"{round(ctrl_acc * 100)}%"],
+        ]
+        score_table = Table(score_data, colWidths=[2.5 * inch, 4.3 * inch])
+        score_table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#3949ab")),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 11),
+                    (
+                        "ROWBACKGROUNDS",
+                        (0, 1),
+                        (-1, -1),
+                        [colors.white, colors.HexColor("#f5f5f5")],
+                    ),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ]
+            )
+        )
+        story.append(score_table)
+        story.append(Spacer(1, 14))
+
+        details = report.get("details", [])
+        if details:
+            story.append(Paragraph("Round Breakdown", heading_style))
+            a_data = [
+                [
+                    "Round",
+                    "Plate Type",
+                    "Correct Tiles",
+                    "RG Errors",
+                    "BY Errors",
+                    "Unassigned",
+                ]
+            ]
+            for item in details:
+                a_data.append(
+                    [
+                        f"Round {item.get('id', '')}",
+                        str(item.get("label", item.get("type", ""))),
+                        f"{item.get('correct', 0)} / {item.get('total_assigned', 0) + item.get('unassigned', 0)}",
+                        str(item.get("rg_errors", 0)),
+                        str(item.get("tritan_errors", 0)),
+                        str(item.get("unassigned", 0)),
+                    ]
+                )
+
+            a_table = Table(
+                a_data,
+                colWidths=[
+                    0.8 * inch,
+                    1.4 * inch,
+                    1.2 * inch,
+                    1.0 * inch,
+                    1.0 * inch,
+                    1.0 * inch,
+                ],
+            )
+            a_table.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#3949ab")),
+                        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                        ("FONTSIZE", (0, 0), (-1, -1), 9),
+                        (
+                            "ROWBACKGROUNDS",
+                            (0, 1),
+                            (-1, -1),
+                            [colors.white, colors.HexColor("#f5f5f5")],
+                        ),
+                        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
+                        ("TOPPADDING", (0, 0), (-1, -1), 5),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                    ]
+                )
+            )
+            story.append(a_table)
+
+    doc.build(story)
+    buffer.seek(0)
+    return send_file(
+        buffer,
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name=filename,
+    )
+
+
+if __name__ == "__main__":
+    app.run(debug=False)
