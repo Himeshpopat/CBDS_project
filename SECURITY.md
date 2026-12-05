@@ -17,7 +17,7 @@ This document summarizes the security controls implemented for the Color Vision 
    - OTPs are generated via `secrets.randbelow` (6 digits) and stored server-side in SQLite (`otp_codes`) as HMAC-SHA256 digests (`hmac.compare_digest` verification)—never in the Flask session cookie.
    - Enforced 10-minute OTP expiry, maximum 5 failed attempts before invalidation, single-use OTP and verification tokens (`token_used = 1`), 60-second per-email resend cooldown, a 5/hour cap, and automatic cleanup of expired OTP records older than the 1-hour rate-limit window (`DELETE FROM otp_codes WHERE expires_at < ? AND created_at < ?`).
    - Enforced a minimum 10-character (max 128-character) password policy with a common-password blocklist.
-   - Stopped user enumeration on `/send-otp`, `/signup`, `/send-reset-otp`, and `/login` (generic responses plus dummy password hashing when an account does not exist).
+   - Kept login responses generic and constant-time (dummy hash verification when account is absent), while `/send-otp`, `/signup`, and `/send-reset-otp` return explicit conflict/missing-account guidance for UX as requested.
 
 3. **CSRF Protection & Session Security**
    - Enabled `Flask-WTF` `CSRFProtect` across all `POST` forms and `fetch` JSON requests (`X-CSRFToken`).
@@ -52,6 +52,7 @@ This document summarizes the security controls implemented for the Color Vision 
 - **SQLite on Render's Ephemeral Disk:** On Render free/standard web services without a Persistent Disk, the local filesystem resets on redeploys/restarts, which would erase `test_results.db` and create/reset tables. If persistent user history is needed on Render, mount a Render Persistent Disk and point `CBDS_DB_PATH` to it (or migrate to managed PostgreSQL).
 - **Single-Worker Gunicorn Concurrency:** `Procfile` uses `--workers 1 --threads 4` (`gunicorn app:app --workers 1 --threads 4 --bind 0.0.0.0:$PORT --timeout 60`) because SQLite and the default `memory://` rate-limiter storage are process-local. Multi-worker scaling would require Redis for `RATELIMIT_STORAGE_URI` and PostgreSQL for the database.
 - **`'unsafe-inline'` in `style-src`:** Retained in `Content-Security-Policy` solely for existing template `<style>` blocks and inline style attributes; `script-src` has no `'unsafe-inline'`.
+- **Registration & Reset Availability Messages:** By user request, `/send-otp`, `/signup`, and `/send-reset-otp` return explicit messages (`"An account with this email already exists"`, `"Username is already taken"`, `"No account found with this email address"`) for usability, protected by rate limiting and CSRF tokens. `/login` remains generic and constant-time.
 - **Guest Screening Records:** Unauthenticated users' test results remain in `test_results` with `user_id IS NULL` if never claimed by logging in. Consider a periodic cleanup job if long-term retention of guest rows is undesired.
 
 ---

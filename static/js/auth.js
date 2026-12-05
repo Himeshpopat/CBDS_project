@@ -127,8 +127,9 @@
           const username = (
             document.getElementById("s1_username").value || ""
           ).trim();
-          if (!name) {
-            showErr(err, "Full name is required.");
+          const rawAge = (document.getElementById("s1_age").value || "").trim();
+          if (!name || name.length > 100) {
+            showErr(err, "Please enter a valid full name (1-100 characters).");
             return;
           }
           if (!/^[a-zA-Z0-9_.-]{3,30}$/.test(username)) {
@@ -138,9 +139,20 @@
             );
             return;
           }
+          if (rawAge) {
+            const ageNum = Number(rawAge);
+            if (!Number.isInteger(ageNum) || ageNum < 1 || ageNum > 120) {
+              showErr(err, "Age must be a whole number between 1 and 120.");
+              return;
+            }
+          }
         }
-        if (!email || !email.includes("@")) {
-          showErr(err, "Please enter a valid email.");
+        if (
+          !email ||
+          email.length > 254 ||
+          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+        ) {
+          showErr(err, "Please enter a valid email address.");
           return;
         }
         err.style.display = "none";
@@ -177,13 +189,20 @@
         sendBtn.textContent = "Sending…";
 
         const endpoint = mode === "signup" ? "/send-otp" : "/send-reset-otp";
+        const payload = { email: email };
+        if (mode === "signup") {
+          const unameEl = document.getElementById("s1_username");
+          if (unameEl && unameEl.value.trim()) {
+            payload.username = unameEl.value.trim();
+          }
+        }
         fetch(endpoint, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             "X-CSRFToken": getCsrfToken(),
           },
-          body: JSON.stringify({ email: email }),
+          body: JSON.stringify(payload),
         })
           .then(function (r) {
             return r.json();
@@ -193,7 +212,7 @@
               showOk(
                 ok,
                 data.message ||
-                  "If eligible, a verification code has been sent."
+                  "Verification code sent. Please check your inbox."
               );
               startCountdown(60);
             } else {
@@ -218,8 +237,8 @@
         const err = document.getElementById("step2Err");
         const ok = document.getElementById("step2Ok");
 
-        if (!code || code.length !== 6) {
-          showErr(err, "Please enter the 6-digit code.");
+        if (!/^\d{6}$/.test(code)) {
+          showErr(err, "Please enter the 6-digit numeric code.");
           return;
         }
         err.style.display = "none";
@@ -271,6 +290,10 @@
         const err = document.getElementById("step3Err");
         if (pw.length < 10) {
           showErr(err, "Password must be at least 10 characters.");
+          return;
+        }
+        if (pw.length > 128) {
+          showErr(err, "Password must be 128 characters or fewer.");
           return;
         }
         if (pw !== pw2) {

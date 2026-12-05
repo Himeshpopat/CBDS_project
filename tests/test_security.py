@@ -276,44 +276,56 @@ def test_login_rate_limit_triggers(client):
     assert 429 in statuses
 
 
-def test_user_enumeration_identical_responses(client):
+def test_account_conflict_and_login_anti_enumeration(client):
     _register_and_login(client, "enumuser", "existing@example.com")
     csrf_out = _extract_csrf(client.get("/dashboard").data)
     client.post("/logout", data={"csrf_token": csrf_out})
 
-    # Clear signup OTP cooldown so we test anti-enumeration directly
+    # Clear OTP cooldown so we can test conflict base cases directly
     with app_module.get_db() as conn:
         conn.execute("DELETE FROM otp_codes")
 
+    # Signup base cases: existing email and existing username give clear messages
     csrf_signup = _extract_csrf(client.get("/signup").data)
-    with patch.object(app_module, "_send_otp_email", return_value=(True, "")):
-        r_exist = client.post(
-            "/send-otp",
-            json={"email": "existing@example.com"},
-            headers={"X-CSRFToken": csrf_signup},
-        )
-        r_new = client.post(
-            "/send-otp",
-            json={"email": "brandnew@example.com"},
-            headers={"X-CSRFToken": csrf_signup},
-        )
-    assert r_exist.status_code == r_new.status_code == 200
-    assert r_exist.get_json() == r_new.get_json()
+    r_exist_email = client.post(
+        "/send-otp",
+        json={"email": "existing@example.com"},
+        headers={"X-CSRFToken": csrf_signup},
+    )
+    assert r_exist_email.status_code == 409
+    assert "already exists" in r_exist_email.get_json()["error"].lower()
 
+    r_exist_user = client.post(
+        "/send-otp",
+        json={"email": "brandnew@example.com", "username": "enumuser"},
+        headers={"X-CSRFToken": csrf_signup},
+    )
+    assert r_exist_user.status_code == 409
+    assert "already taken" in r_exist_user.get_json()["error"].lower()
+
+    # Forgot password base case: unregistered email gives clear message
     csrf_reset = _extract_csrf(client.get("/forgot-password").data)
-    with patch.object(app_module, "_send_otp_email", return_value=(True, "")):
-        rr_exist = client.post(
-            "/send-reset-otp",
-            json={"email": "existing@example.com"},
-            headers={"X-CSRFToken": csrf_reset},
-        )
-        rr_none = client.post(
-            "/send-reset-otp",
-            json={"email": "nobody@example.com"},
-            headers={"X-CSRFToken": csrf_reset},
-        )
-    assert rr_exist.status_code == rr_none.status_code == 200
-    assert rr_exist.get_json() == rr_none.get_json()
+    rr_none = client.post(
+        "/send-reset-otp",
+        json={"email": "nobody@example.com"},
+        headers={"X-CSRFToken": csrf_reset},
+    )
+    assert rr_none.status_code == 404
+    assert "no account found" in rr_none.get_json()["error"].lower()
+
+    # Login still uses identical generic error message for unknown user vs wrong password
+    csrf_login = _extract_csrf(client.get("/login").data)
+    bad_user = client.post(
+        "/login",
+        data={"csrf_token": csrf_login, "login_identity": "nobody", "password": "WrongPassword10!"},
+    )
+    bad_pw = client.post(
+        "/login",
+        data={"csrf_token": csrf_login, "login_identity": "enumuser", "password": "WrongPassword10!"},
+    )
+    assert bad_user.status_code == bad_pw.status_code == 401
+    assert b"Invalid username/email or password." in bad_user.data
+    assert b"Invalid username/email or password." in bad_pw.data
 
 
 def test_test_email_route_removed(client):

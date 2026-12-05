@@ -1566,19 +1566,49 @@ def send_otp():
     if not _validate_email(email):
         return jsonify(ok=False, error="Please enter a valid email address."), 400
 
+    raw_username = data.get("username")
+    username = str(raw_username).strip().lower() if raw_username is not None else ""
+    if raw_username is not None and not _validate_username(username):
+        return (
+            jsonify(
+                ok=False,
+                error="Username must be 3-30 characters (letters, numbers, _, ., -).",
+            ),
+            400,
+        )
+
     with get_db() as conn:
-        exists = conn.execute(
+        email_exists = conn.execute(
             "SELECT id FROM users WHERE email = ?", (email,)
         ).fetchone()
+        if email_exists:
+            return (
+                jsonify(
+                    ok=False,
+                    error="An account with this email already exists. Please log in instead.",
+                ),
+                409,
+            )
+        if username:
+            user_exists = conn.execute(
+                "SELECT id FROM users WHERE username = ?", (username,)
+            ).fetchone()
+            if user_exists:
+                return (
+                    jsonify(
+                        ok=False,
+                        error="Username is already taken. Please go back and choose another.",
+                    ),
+                    409,
+                )
 
-    # Anti-enumeration: return identical response shape whether email exists or not
     ok_flag, err_msg, status_code = _issue_otp(
-        email=email, purpose="signup", should_send=(exists is None)
+        email=email, purpose="signup", should_send=True
     )
     if ok_flag:
         return jsonify(
             ok=True,
-            message="If this email is eligible, a verification code has been sent.",
+            message="Verification code sent. Please check your inbox.",
         )
     return jsonify(ok=False, error=err_msg), status_code
 
@@ -1667,11 +1697,15 @@ def signup():
                 )
             flash("Account created successfully! Please log in.", "success")
             return redirect(url_for("login"))
-        except sqlite3.IntegrityError:
-            # Generic conflict message to avoid username/email enumeration
+        except sqlite3.IntegrityError as exc:
+            if "username" in str(exc).lower():
+                return render_template(
+                    "signup.html",
+                    error="Username is already taken. Please choose another.",
+                ), 409
             return render_template(
                 "signup.html",
-                error="Unable to create account with the provided details. Please check your input or log in.",
+                error="An account with this email already exists.",
             ), 409
 
     return render_template("signup.html")
@@ -1871,7 +1905,7 @@ def forgot_password():
 @app.route("/send-reset-otp", methods=["POST"])
 @limiter.limit("3 per minute; 10 per hour")
 def send_reset_otp():
-    """Send a reset OTP if the email exists; always respond uniformly."""
+    """Send a reset OTP if the email is registered."""
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify(ok=False, error="Invalid JSON request."), 400
@@ -1885,13 +1919,19 @@ def send_reset_otp():
             "SELECT id FROM users WHERE email = ?", (email,)
         ).fetchone()
 
+    if not exists:
+        return (
+            jsonify(ok=False, error="No account found with this email address."),
+            404,
+        )
+
     ok_flag, err_msg, status_code = _issue_otp(
-        email=email, purpose="reset", should_send=(exists is not None)
+        email=email, purpose="reset", should_send=True
     )
     if ok_flag:
         return jsonify(
             ok=True,
-            message="If an account exists for this email, a verification code has been sent.",
+            message="Verification code sent. Please check your inbox.",
         )
     return jsonify(ok=False, error=err_msg), status_code
 
