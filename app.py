@@ -13,7 +13,6 @@ import re
 import secrets
 import smtplib
 import sqlite3
-from xml.sax.saxutils import escape as xml_escape
 
 from dotenv import load_dotenv
 from flask import (
@@ -2442,6 +2441,16 @@ def download_mosaic_report():
 
 
 # PDF generation
+def _escape_pdf_text(value: object) -> str:
+    """Escape XML special characters before passing text to ReportLab Paragraph."""
+    return (
+        str(value)
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
+
+
 def _generate_pdf_report(report: dict, filename: str, owner_user_id: int | None = None):
     """Generate a PDF report using reportlab."""
     from reportlab.lib import colors
@@ -2485,7 +2494,7 @@ def _generate_pdf_report(report: dict, filename: str, owner_user_id: int | None 
     )
 
     story = []
-    safe_test_name = xml_escape(str(report.get("test_name", "Unknown")))
+    safe_test_name = _escape_pdf_text(report.get("test_name", "Unknown"))
     story.append(Paragraph("Color Blindness Detection System", title_style))
     story.append(Paragraph(f"Test: {safe_test_name}", styles["Heading2"]))
     story.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor("#cccccc")))
