@@ -606,13 +606,16 @@ def test_guest_session_ownership_and_safe_pending_download(client):
     assert dl_redirect.status_code == 302
     assert "/login" in dl_redirect.headers["Location"]
 
-    # Normal host request stores safe local endpoint+id, adopts test on login, and renders safe local path
-    dl_local = client.get(f"/download-report?id={guest_rid}", follow_redirects=False)
+    # Normal host request without ?id= (as on /result page) preserves guest_test_id across login for auto-download
+    dl_local = client.get("/download-report", follow_redirects=False)
     assert dl_local.status_code == 302
     _register_and_login(client, "adopter", "adopter@example.com")
     dash = client.get("/dashboard")
     assert b"evil.attacker.example" not in dash.data
     assert f'/download-report?id={guest_rid}'.encode() in dash.data
+    pdf_dl = client.get(f"/download-report?id={guest_rid}")
+    assert pdf_dl.status_code == 200
+    assert pdf_dl.data.startswith(b"%PDF-")
 
 
 def test_expired_otp_cleanup_on_issue(client):

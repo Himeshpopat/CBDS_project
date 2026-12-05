@@ -1772,9 +1772,10 @@ def login():
             )
             conn.execute("DELETE FROM login_attempts WHERE ip = ?", (ip_addr,))
 
+            last_guest_id = session.get("guest_test_id")
             guest_ids = list(session.get("guest_test_ids") or [])
-            if session.get("guest_test_id") is not None:
-                guest_ids.append(session.get("guest_test_id"))
+            if last_guest_id is not None:
+                guest_ids.append(last_guest_id)
             pending_download = session.get("pending_download")
 
             # Regenerate session state cleanly to prevent session fixation
@@ -1795,6 +1796,8 @@ def login():
         if isinstance(pending_download, dict):
             ep = pending_download.get("endpoint")
             rid = pending_download.get("id")
+            if rid is None and isinstance(last_guest_id, int) and not isinstance(last_guest_id, bool):
+                rid = last_guest_id
             if ep in _ALLOWED_DOWNLOAD_ENDPOINTS and (
                 rid is None or (isinstance(rid, int) and not isinstance(rid, bool))
             ):

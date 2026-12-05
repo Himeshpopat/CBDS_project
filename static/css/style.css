@@ -552,6 +552,7 @@ body.bw-mode .card:hover::after {
     border: none !important;
     border-radius: 0;
     color: white;
+    font-family: inherit;
     font-size: 14px;
     font-weight: normal;
     cursor: pointer;
@@ -564,6 +565,21 @@ body.bw-mode .card:hover::after {
 }
 
 .nav-logout-btn:hover {
+    color: #4facfe !important;
+    transform: none !important;
+    box-shadow: none !important;
+}
+
+body.bw-mode .nav-logout-btn {
+    background: none !important;
+    background-image: none !important;
+    border: none !important;
+    color: white !important;
+    box-shadow: none !important;
+}
+
+body.bw-mode .nav-logout-btn:hover {
+    background: none !important;
     color: #4facfe !important;
     transform: none !important;
     box-shadow: none !important;
