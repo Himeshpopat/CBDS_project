@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <title>Ishihara Test</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+
+  <nav class="main-nav">
+    <div class="logo">Color Vision Detector</div>
+
+    <div class="nav-links">
+        <a href="{{ url_for('dashboard') }}">Dashboard</a>
+        <a href="{{ url_for('test') }}">Ishihara</a>
+        <a href="{{ url_for('d15') }}">D-15</a>
+        <a href="{{ url_for('mosaic') }}">Mosaic</a>
+        {% if session.get('user_id') %}
+        <a href="{{ url_for('reports') }}">Reports</a>
+        {% endif %}
+        <a href="{{ url_for('simulation') }}">Simulation</a>
+        <a href="{{ url_for('about') }}">About CVD</a>
+        <button type="button" class="mode-btn">Dark Mode</button>
+        {% if session.get('user_id') %}
+        <form method="POST" action="{{ url_for('logout') }}" class="nav-logout-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="nav-logout-btn">Logout</button>
+        </form>
+        {% else %}
+        <a href="{{ url_for('login') }}">Login / Sign Up</a>
+        {% endif %}
+    </div>
+  </nav>
+
+  <section class="hero ishihara-page">
+    <h1>Ishihara Test</h1>
+    <p id="questionCount">Question 1 of {{ total_questions }}</p>
+
+    <div class="progress-container">
+      <div id="progressBar" class="progress-bar"></div>
+    </div>
+
+    <div class="test-content">
+
+      <img id="plateImage" src="{{ url_for('static', filename='images/plate1.png') }}" width="300"
+        alt="Ishihara Plate">
+
+      <input type="text" id="answerInput" placeholder="Enter number you see" tabindex="-1">
+
+      <button type="button" id="nextPlateBtn">Next</button>
+
+    </div>
+
+    <form id="ishiharaForm" action="{{ url_for('ishihara_submit') }}" method="post" style="display:none;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" id="answersJsonField" name="answersJson" value="[]">
+    </form>
+
+  </section>
+
+  <div class="bubbles">
+    <span></span><span></span><span></span>
+    <span></span><span></span><span></span>
+  </div>
+
+  <footer class="footer">
+    © 2026 Color Vision Detector | Academic Project
+  </footer>
+
+  <script type="application/json" id="plate-data">{{ plates | tojson }}</script>
+  <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+</body>
+
+</html>

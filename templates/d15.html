@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Farnsworth D-15 Color Vision Test</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        .d15-wrapper { display:flex; flex-direction:column; align-items:center; gap:28px; width:100%; }
+
+        .step-cards { display:flex; flex-direction:column; gap:10px; width:90%; max-width:560px; }
+        .step-card { background:rgba(255,255,255,0.07); border-radius:14px; padding:13px 18px; text-align:left; display:flex; gap:12px; align-items:flex-start; }
+        .step-n { background:linear-gradient(135deg,#ff512f,#dd2476); border-radius:50%; width:26px; height:26px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:12px; flex-shrink:0; }
+        .step-t { font-size:14px; color:#ccc; line-height:1.5; }
+        .step-t strong { color:#fff; }
+
+        .tray-box { background:rgba(255,255,255,0.06); backdrop-filter:blur(18px); border-radius:22px; padding:28px 24px; width:90%; max-width:860px; }
+        .tray-label { font-size:12px; color:#888; letter-spacing:2px; text-transform:uppercase; margin-bottom:18px; }
+
+        .seq-row { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:center; gap:8px; }
+        .seq-row::-webkit-scrollbar { height:3px; }
+        .seq-row::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.15); border-radius:3px; }
+
+        .seq-slot { display:flex; flex-direction:column; align-items:center; }
+
+        .anchor-disc { width:60px; height:60px; border-radius:50%; border:3px solid #ffc83c; box-shadow:0 0 0 3px rgba(255,200,60,0.25), 0 4px 14px rgba(0,0,0,0.5); flex-shrink:0; }
+        .anchor-label { font-size:11px; color:#ffc83c; margin-top:5px; font-weight:600; }
+
+        .disc { width:52px; height:52px; border-radius:50%; cursor:grab; border:3px solid rgba(255,255,255,0.25); box-shadow:0 4px 12px rgba(0,0,0,0.4); transition:transform .15s, box-shadow .15s, border-color .15s; flex-shrink:0; }
+        .disc:hover { transform:translateY(-5px) scale(1.1); box-shadow:0 10px 24px rgba(0,0,0,0.6); border-color:rgba(255,255,255,0.7); }
+        .disc.dragging { opacity:0.3; cursor:grabbing; }
+        .disc.drag-over { border-color:#4facfe; transform:translateY(-6px) scale(1.12); box-shadow:0 0 0 3px rgba(79,172,254,0.4); }
+        .disc-pos { font-size:11px; color:rgba(255,255,255,0.4); margin-top:5px; font-weight:600; }
+
+        .hint { font-size:13px; color:#888; margin-top:16px; }
+
+        .action-row { display:flex; gap:14px; align-items:center; flex-wrap:wrap; justify-content:center; }
+        .btn-ghost { background:transparent; border:2px solid rgba(255,255,255,0.3); color:#ddd; padding:12px 30px; font-size:15px; }
+        .btn-ghost:hover { background:rgba(255,255,255,0.08); transform:scale(1.04); box-shadow:none; }
+        .note { font-size:12px; color:#666; max-width:580px; line-height:1.6; }
+
+        @media(max-width:600px) { .disc{width:42px;height:42px;} .anchor-disc{width:48px;height:48px;} .tray-box{padding:16px 10px;} }
+    </style>
+</head>
+<body>
+
+<nav class="main-nav">
+    <div class="logo">Color Vision Detector</div>
+    <div class="nav-links">
+        <a href="{{ url_for('dashboard') }}">Dashboard</a>
+        <a href="{{ url_for('test') }}">Ishihara</a>
+        <a href="{{ url_for('d15') }}">D-15</a>
+        <a href="{{ url_for('mosaic') }}">Mosaic</a>
+        {% if session.get('user_id') %}
+            <a href="{{ url_for('reports') }}">Reports</a>
+        {% endif %}
+        <a href="{{ url_for('simulation') }}">Simulation</a>
+        <a href="{{ url_for('about') }}">About CVD</a>
+        <button type="button" class="mode-btn">Dark Mode</button>
+        {% if session.get('user_id') %}
+        <form method="POST" action="{{ url_for('logout') }}" class="nav-logout-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="nav-logout-btn">Logout</button>
+        </form>
+        {% else %}
+        <a href="{{ url_for('login') }}">Login / Sign Up</a>
+        {% endif %}
+    </div>
+</nav>
+
+<section class="hero">
+    <h1>Farnsworth D-15 Test</h1>
+    <p>Sort the colored discs into a smooth color sequence from START to END.</p>
+
+    <div class="d15-wrapper">
+
+        <div class="step-cards">
+            <div class="step-card"><div class="step-n">1</div><div class="step-t">The <strong>gold-outlined disc</strong> (START) is your reference color — fixed in place.</div></div>
+            <div class="step-card"><div class="step-n">2</div><div class="step-t"><strong>Drag the 14 discs</strong> so each color flows smoothly into the next.</div></div>
+            <div class="step-card"><div class="step-n">3</div><div class="step-t">Each disc should look like the <strong>closest color match</strong> to its neighbours.</div></div>
+            <div class="step-card"><div class="step-n">4</div><div class="step-t">When the sequence looks right, click <strong>Submit</strong>. No time limit.</div></div>
+        </div>
+
+        <div class="tray-box">
+            <div class="tray-label">&#9654; Your colour sequence — drag to reorder</div>
+            <div class="seq-row" id="seqRow"></div>
+            <div class="hint" id="hint">Drag any disc left or right to change its position</div>
+        </div>
+
+        <div class="action-row">
+            <button type="button" id="d15SubmitBtn">&#10003;&nbsp; Submit Arrangement</button>
+            <button type="button" class="btn-ghost" id="d15ResetBtn">&#8635;&nbsp; Reshuffle</button>
+        </div>
+
+        <div class="note">⚠ Use a calibrated screen under normal lighting without tinted lenses. This is a screening tool only — not a substitute for clinical assessment.</div>
+
+    </div>
+</section>
+
+<form id="d15Form" method="POST" action="{{ url_for('submit_d15') }}" style="display:none;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" id="orderField" name="disc_order" value="">
+</form>
+
+<div class="bubbles"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+<footer class="footer">© 2026 Color Vision Detector | Academic Project</footer>
+
+<script src="{{ url_for('static', filename='js/script.js') }}"></script>
+<script src="{{ url_for('static', filename='js/d15.js') }}"></script>
+
+</body>
+</html>

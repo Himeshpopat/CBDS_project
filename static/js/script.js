@@ -1,0 +1,410 @@
+// =============================================================================
+// script.js — Color Vision Detector (CSP-compliant, no inline handlers)
+// =============================================================================
+
+let currentQuestion = 0;
+let userAnswers = [];
+let PLATE_DATA = [];
+
+let MOSAIC_DATA = [];
+let mosaicIndex = 0;
+let mosaicAnswers = [];
+let mosaicActiveGrp = null;
+let mosaicTileState = [];
+
+document.addEventListener("DOMContentLoaded", function () {
+  // ── Shared B/W mode restore & toggle buttons ──────────────────────────────
+  if (localStorage.getItem("mode") === "bw") {
+    document.body.classList.add("bw-mode");
+  }
+  document.querySelectorAll(".mode-btn").forEach(function (btn) {
+    btn.addEventListener("click", toggleBW);
+  });
+
+  // ── Generic navigation buttons/cards with data-href ───────────────────────
+  document.querySelectorAll("[data-href]").forEach(function (el) {
+    el.addEventListener("click", function () {
+      const target = el.getAttribute("data-href");
+      if (target) {
+        window.location.href = target;
+      }
+    });
+  });
+
+  // ── Ishihara (test.html) ──────────────────────────────────────────────────
+  const plateJsonEl = document.getElementById("plate-data");
+  if (plateJsonEl) {
+    try {
+      PLATE_DATA = JSON.parse(plateJsonEl.textContent || "[]");
+    } catch (e) {
+      PLATE_DATA = [];
+    }
+    if (Array.isArray(PLATE_DATA) && PLATE_DATA.length > 0) {
+      window.scrollTo(0, 0);
+      loadPlate(0);
+      const input = document.getElementById("answerInput");
+      if (input) {
+        input.blur();
+        input.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") nextQuestion();
+        });
+      }
+      const nextBtn = document.getElementById("nextPlateBtn");
+      if (nextBtn) {
+        nextBtn.addEventListener("click", nextQuestion);
+      }
+    }
+  }
+
+  // ── Mosaic test (mosaic.html) ─────────────────────────────────────────────
+  const mosaicJsonEl = document.getElementById("mosaic-data");
+  if (mosaicJsonEl) {
+    try {
+      MOSAIC_DATA = JSON.parse(mosaicJsonEl.textContent || "[]");
+    } catch (e) {
+      MOSAIC_DATA = [];
+    }
+    if (Array.isArray(MOSAIC_DATA) && MOSAIC_DATA.length > 0) {
+      mosaicLoadPlate(0);
+      const resetBtn = document.getElementById("mosaicResetBtn");
+      if (resetBtn) resetBtn.addEventListener("click", mosaicReset);
+      const nextBtn = document.getElementById("mosaicNextBtn");
+      if (nextBtn) nextBtn.addEventListener("click", mosaicSubmitRound);
+    }
+  }
+
+  // ── D-15 polar diagram on result.html ─────────────────────────────────────
+  const d15OrderEl = document.getElementById("d15-order-data");
+  if (d15OrderEl && document.getElementById("d15ResultCanvas")) {
+    try {
+      const order = JSON.parse(d15OrderEl.textContent || "[]");
+      drawD15Diagram("d15ResultCanvas", order);
+    } catch (e) {
+      // ignore invalid canvas data
+    }
+  }
+});
+
+// =============================================================================
+// SECTION 1 — ISHIHARA TEST
+// =============================================================================
+function loadPlate(index) {
+  const plate = PLATE_DATA[index];
+  const plateImage = document.getElementById("plateImage");
+  if (plateImage) {
+    plateImage.src = "/static/images/" + plate.image;
+  }
+
+  const questionCount = document.getElementById("questionCount");
+  if (questionCount) {
+    questionCount.innerText =
+      "Question " + (index + 1) + " of " + PLATE_DATA.length;
+  }
+
+  const progressBar = document.getElementById("progressBar");
+  if (progressBar) {
+    progressBar.style.width = ((index / PLATE_DATA.length) * 100) + "%";
+  }
+
+  const answerInput = document.getElementById("answerInput");
+  if (answerInput) {
+    answerInput.value = "";
+    if (index > 0) {
+      answerInput.focus();
+    }
+  }
+}
+
+function nextQuestion() {
+  const answerInput = document.getElementById("answerInput");
+  if (!answerInput) return;
+
+  const userAnswer = answerInput.value.trim();
+  if (userAnswer === "") {
+    alert(
+      "Please enter an answer before proceeding.\nType 0 if you cannot see any number."
+    );
+    return;
+  }
+
+  const plate = PLATE_DATA[currentQuestion];
+  userAnswers.push({
+    plateId: plate.id,
+    userAnswer: userAnswer,
+  });
+
+  currentQuestion++;
+  if (currentQuestion < PLATE_DATA.length) {
+    loadPlate(currentQuestion);
+  } else {
+    finishTest();
+  }
+}
+
+function finishTest() {
+  const form = document.getElementById("ishiharaForm");
+  const answersField = document.getElementById("answersJsonField");
+  if (form && answersField) {
+    answersField.value = JSON.stringify(userAnswers);
+    form.submit();
+    return;
+  }
+  window.location.href = "/result";
+}
+
+// =============================================================================
+// SECTION 2 — FARNSWORTH D-15 POLAR DIAGRAM (result.html)
+// =============================================================================
+const D15_RESULT_CAPS = [
+  { id: 0, hex: "#9351d6" },
+  { id: 1, hex: "#c44dd4" },
+  { id: 2, hex: "#d64daa" },
+  { id: 3, hex: "#d64d72" },
+  { id: 4, hex: "#d64d4d" },
+  { id: 5, hex: "#d6804d" },
+  { id: 6, hex: "#d6b94d" },
+  { id: 7, hex: "#b8d64d" },
+  { id: 8, hex: "#7ad64d" },
+  { id: 9, hex: "#4dd66b" },
+  { id: 10, hex: "#4dd6a6" },
+  { id: 11, hex: "#4dd6d6" },
+  { id: 12, hex: "#4da6d6" },
+  { id: 13, hex: "#4d72d6" },
+  { id: 14, hex: "#6b4dd6" },
+  { id: 15, hex: "#5e4dd6" },
+];
+
+function drawD15Diagram(canvasId, userOrder) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas || !userOrder || !userOrder.length) return;
+
+  const CAP_HEX = D15_RESULT_CAPS.map(function (c) {
+    return c.hex;
+  });
+
+  const ctx = canvas.getContext("2d");
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+  const R = canvas.width / 2 - 38;
+  const discR = 16;
+
+  function capAngle(capId) {
+    return -Math.PI / 2 + (capId / 16) * 2 * Math.PI;
+  }
+
+  function capXY(capId) {
+    const a = capAngle(capId);
+    return { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) };
+  }
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, 2 * Math.PI);
+  ctx.strokeStyle = "rgba(255,255,255,0.08)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  for (let i = 0; i < 15; i++) {
+    const a = capXY(i);
+    const b = capXY(i + 1);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.strokeStyle = "rgba(180,180,180,0.22)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  for (let i = 0; i < userOrder.length - 1; i++) {
+    const a = capXY(userOrder[i]);
+    const b = capXY(userOrder[i + 1]);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.strokeStyle = CAP_HEX[userOrder[i]];
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
+
+  for (let id = 0; id <= 15; id++) {
+    const pos = capXY(id);
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, discR, 0, 2 * Math.PI);
+    ctx.fillStyle = CAP_HEX[id];
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.5)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = "white";
+    ctx.font = "bold 10px Segoe UI";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(id === 0 ? "R" : String(id), pos.x, pos.y);
+  }
+}
+
+// =============================================================================
+// SECTION 3 — MOSAIC TEST (mosaic.html)
+// =============================================================================
+function mosaicLoadPlate(idx) {
+  if (!MOSAIC_DATA || idx >= MOSAIC_DATA.length) return;
+  const plate = MOSAIC_DATA[idx];
+
+  mosaicActiveGrp = null;
+  mosaicTileState = new Array(plate.tiles.length).fill(-1);
+
+  const qc = document.getElementById("questionCount");
+  if (qc) qc.innerText = "Round " + (idx + 1) + " of " + MOSAIC_DATA.length;
+  const pb = document.getElementById("progressBar");
+  if (pb) pb.style.width = ((idx / MOSAIC_DATA.length) * 100) + "%";
+
+  const board = document.getElementById("mosaicBoard");
+  board.innerHTML = "";
+  plate.tiles.forEach(function (tile, i) {
+    const div = document.createElement("div");
+    div.className = "m-tile";
+    div.style.background = tile.color;
+    div.dataset.idx = i;
+    div.addEventListener("click", function () {
+      mosaicTileTap(i);
+    });
+    board.appendChild(div);
+  });
+
+  const row = document.getElementById("groupRow");
+  row.innerHTML = "";
+  plate.group_labels.forEach(function (label, gi) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "group-btn";
+    btn.dataset.gi = gi;
+
+    const swatch = document.createElement("span");
+    swatch.className = "swatch";
+    swatch.style.background = plate.group_swatches[gi];
+
+    const labelNode = document.createTextNode(" " + label + " ");
+
+    const badge = document.createElement("span");
+    badge.className = "g-count";
+    badge.id = "gc-" + gi;
+    badge.textContent = "0";
+
+    btn.appendChild(swatch);
+    btn.appendChild(labelNode);
+    btn.appendChild(badge);
+    btn.addEventListener("click", function () {
+      mosaicSelectGroup(gi);
+    });
+    row.appendChild(btn);
+  });
+}
+
+function mosaicSelectGroup(gi) {
+  mosaicActiveGrp = mosaicActiveGrp === gi ? null : gi;
+  document.querySelectorAll(".group-btn").forEach(function (btn) {
+    btn.classList.toggle(
+      "active-group",
+      parseInt(btn.dataset.gi, 10) === mosaicActiveGrp
+    );
+  });
+}
+
+function mosaicTileTap(idx) {
+  if (mosaicActiveGrp === null) {
+    if (mosaicTileState[idx] !== -1) {
+      const oldGrp = mosaicTileState[idx];
+      mosaicTileState[idx] = -1;
+      mosaicRefreshTile(idx);
+      mosaicUpdateCount(oldGrp);
+    }
+    return;
+  }
+
+  const prev = mosaicTileState[idx];
+  mosaicTileState[idx] = mosaicActiveGrp;
+  mosaicRefreshTile(idx);
+
+  if (prev !== -1 && prev !== mosaicActiveGrp) {
+    mosaicUpdateCount(prev);
+  }
+  mosaicUpdateCount(mosaicActiveGrp);
+}
+
+function mosaicRefreshTile(idx) {
+  const tiles = document.querySelectorAll(".m-tile");
+  const tile = tiles[idx];
+  if (!tile) return;
+  for (let g = 0; g < 4; g++) tile.classList.remove("grouped-" + g);
+  tile.classList.remove("selected");
+  const grp = mosaicTileState[idx];
+  if (grp !== -1) {
+    tile.classList.add("grouped-" + grp);
+  }
+  if (mosaicActiveGrp !== null && mosaicTileState[idx] === mosaicActiveGrp) {
+    tile.classList.add("selected");
+  }
+}
+
+function mosaicUpdateCount(gi) {
+  const badge = document.getElementById("gc-" + gi);
+  if (!badge) return;
+  badge.textContent = mosaicTileState.filter(function (g) {
+    return g === gi;
+  }).length;
+}
+
+function mosaicReset() {
+  mosaicActiveGrp = null;
+  const count = mosaicTileState.length || 36;
+  mosaicTileState = new Array(count).fill(-1);
+  document.querySelectorAll(".m-tile").forEach(function (tile) {
+    tile.className = "m-tile";
+  });
+  document.querySelectorAll(".group-btn").forEach(function (btn) {
+    btn.classList.remove("active-group");
+  });
+  for (let g = 0; g < 4; g++) {
+    const badge = document.getElementById("gc-" + g);
+    if (badge) badge.textContent = "0";
+  }
+}
+
+function mosaicSubmitRound() {
+  const plate = MOSAIC_DATA[mosaicIndex];
+  const tileRecords = plate.tiles.map(function (tile, i) {
+    return {
+      tile_idx: i,
+      color: tile.color,
+      assigned_group: mosaicTileState[i],
+    };
+  });
+
+  mosaicAnswers.push({
+    id: plate.id,
+    tiles: tileRecords,
+  });
+
+  mosaicIndex++;
+  if (mosaicIndex >= MOSAIC_DATA.length) {
+    const pb = document.getElementById("progressBar");
+    if (pb) pb.style.width = "100%";
+    document.getElementById("mosaicAnswersField").value =
+      JSON.stringify(mosaicAnswers);
+    document.getElementById("mosaicForm").submit();
+    return;
+  }
+
+  mosaicLoadPlate(mosaicIndex);
+}
+
+// =============================================================================
+// SHARED UTILITY — B/W Mode toggle
+// =============================================================================
+function toggleBW() {
+  document.body.classList.toggle("bw-mode");
+  localStorage.setItem(
+    "mode",
+    document.body.classList.contains("bw-mode") ? "bw" : "color"
+  );
+}
