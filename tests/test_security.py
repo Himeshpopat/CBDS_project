@@ -613,3 +613,61 @@ def test_guest_session_ownership_and_safe_pending_download(client):
     dash = client.get("/dashboard")
     assert b"evil.attacker.example" not in dash.data
     assert f'/download-report?id={guest_rid}'.encode() in dash.data
+
+
+def test_expired_otp_cleanup_on_issue(client):
+    with app_module.get_db() as conn:
+        conn.execute(
+            "INSERT INTO otp_codes (email, purpose, code_hash, expires_at, attempts, used, created_at) "
+            "VALUES (?, ?, ?, ?, 0, 1, ?)",
+            (
+                "stale@example.com",
+                "signup",
+                "deadbeef",
+                "2020-01-01T00:00:00+00:00",
+                "2020-01-01T00:00:00+00:00",
+            ),
+        )
+        assert conn.execute("SELECT COUNT(*) FROM otp_codes").fetchone()[0] == 1
+
+    csrf = _extract_csrf(client.get("/signup").data)
+    with patch.object(app_module, "_send_otp_email", return_value=(True, "")):
+        r = client.post(
+            "/send-otp",
+            json={"email": "fresh@example.com"},
+            headers={"X-CSRFToken": csrf},
+        )
+        assert r.status_code == 200
+
+    with app_module.get_db() as conn:
+        emails = [
+            row[0]
+            for row in conn.execute("SELECT email FROM otp_codes").fetchall()
+        ]
+    assert "stale@example.com" not in emails
+    assert "fresh@example.com" in emails
+
+
+def test_proxyfix_active_in_render_production():
+    env = os.environ.copy()
+    env["SECRET_KEY"] = "prod-test-secret-key-at-least-32-chars-long"
+    env["OTP_SENDER_EMAIL"] = "sender@example.com"
+    env["OTP_SENDER_PASSWORD"] = "prod-app-password"
+    env["RENDER"] = "true"
+    env["FLASK_ENV"] = "production"
+    script = (
+        "import app; "
+        "from werkzeug.middleware.proxy_fix import ProxyFix; "
+        "assert isinstance(app.app.wsgi_app, ProxyFix); "
+        "c = app.app.test_client(); "
+        "r = c.get('/', headers={'X-Forwarded-Proto': 'https', 'X-Forwarded-For': '203.0.113.42'}); "
+        "assert 'Strict-Transport-Security' in r.headers"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=str(ROOT_DIR),
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr

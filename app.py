@@ -1389,6 +1389,12 @@ def _issue_otp(email: str, purpose: str, should_send: bool) -> tuple[bool, str, 
     hour_cutoff = (now - timedelta(hours=1)).isoformat()
 
     with get_db() as conn:
+        # Purge expired OTP rows older than the 1-hour rate-limit window
+        conn.execute(
+            "DELETE FROM otp_codes WHERE expires_at < ? AND created_at < ?",
+            (now.isoformat(), hour_cutoff),
+        )
+
         recent = conn.execute(
             "SELECT created_at FROM otp_codes "
             "WHERE email = ? AND purpose = ? AND created_at > ? "

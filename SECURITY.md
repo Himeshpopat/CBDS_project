@@ -15,7 +15,7 @@ This document summarizes the security controls implemented for the Color Vision 
 
 2. **OTP & Authentication Hardening**
    - OTPs are generated via `secrets.randbelow` (6 digits) and stored server-side in SQLite (`otp_codes`) as HMAC-SHA256 digests (`hmac.compare_digest` verification)—never in the Flask session cookie.
-   - Enforced 10-minute OTP expiry, maximum 5 failed attempts before invalidation, single-use OTP and verification tokens (`token_used = 1`), 60-second per-email resend cooldown, and a 5-per-hour cap.
+   - Enforced 10-minute OTP expiry, maximum 5 failed attempts before invalidation, single-use OTP and verification tokens (`token_used = 1`), 60-second per-email resend cooldown, a 5/hour cap, and automatic cleanup of expired OTP records older than the 1-hour rate-limit window (`DELETE FROM otp_codes WHERE expires_at < ? AND created_at < ?`).
    - Enforced a minimum 10-character (max 128-character) password policy with a common-password blocklist.
    - Stopped user enumeration on `/send-otp`, `/signup`, `/send-reset-otp`, and `/login` (generic responses plus dummy password hashing when an account does not exist).
 
