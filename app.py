@@ -374,14 +374,19 @@ def _send_via_brevo_api(recipient_email: str, subject: str, html_body: str) -> t
     try:
         conn.request("POST", "/v3/smtp/email", body=payload, headers=headers)
         resp = conn.getresponse()
-        resp.read()
+        raw_body = resp.read()
         if 200 <= resp.status < 300:
             logger.info(
                 "OTP email dispatched via Brevo API for %s",
                 _mask_email(recipient_email),
             )
             return True, ""
-        logger.error("Brevo API returned HTTP %s while sending OTP", resp.status)
+        err_detail = raw_body.decode("utf-8", errors="replace")[:200]
+        logger.error(
+            "Brevo API returned HTTP %s while sending OTP: %s",
+            resp.status,
+            err_detail,
+        )
         return False, "Email service temporarily unavailable. Please try again later."
     finally:
         conn.close()
