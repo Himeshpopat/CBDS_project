@@ -5,6 +5,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 import hashlib
 import hmac
+import http.client
 import io
 import json
 import logging
@@ -77,7 +78,12 @@ if SECRET_KEY in _INSECURE_PLACEHOLDER_SECRETS or len(SECRET_KEY) < 16:
     )
 
 OTP_SENDER_EMAIL = _require_env("OTP_SENDER_EMAIL")
-OTP_SENDER_PASSWORD = _require_env("OTP_SENDER_PASSWORD")
+BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "").strip()
+OTP_SENDER_PASSWORD = os.environ.get("OTP_SENDER_PASSWORD", "").strip()
+if not BREVO_API_KEY and not OTP_SENDER_PASSWORD:
+    raise RuntimeError(
+        "Missing required environment variable: set OTP_SENDER_PASSWORD (SMTP) or BREVO_API_KEY (HTTPS)."
+    )
 SMTP_HOST = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip() or "smtp.gmail.com"
 try:
     SMTP_PORT = int(os.environ.get("SMTP_PORT", "587").strip() or "587")
@@ -349,9 +355,42 @@ def _handle_payload_too_large(exc):
 # ---------------------------------------------------------------------------
 # Email sending
 # ---------------------------------------------------------------------------
+def _send_via_brevo_api(recipient_email: str, subject: str, html_body: str) -> tuple[bool, str]:
+    """Send email over HTTPS (port 443) via Brevo Transactional Email API."""
+    payload = json.dumps(
+        {
+            "sender": {"email": OTP_SENDER_EMAIL, "name": "Color Vision Detector"},
+            "to": [{"email": recipient_email}],
+            "subject": subject,
+            "htmlContent": html_body,
+        }
+    )
+    headers = {
+        "accept": "application/json",
+        "content-type": "application/json",
+        "api-key": BREVO_API_KEY,
+    }
+    conn = http.client.HTTPSConnection("api.brevo.com", 443, timeout=15)
+    try:
+        conn.request("POST", "/v3/smtp/email", body=payload, headers=headers)
+        resp = conn.getresponse()
+        resp.read()
+        if 200 <= resp.status < 300:
+            logger.info(
+                "OTP email dispatched via Brevo API for %s",
+                _mask_email(recipient_email),
+            )
+            return True, ""
+        logger.error("Brevo API returned HTTP %s while sending OTP", resp.status)
+        return False, "Email service temporarily unavailable. Please try again later."
+    finally:
+        conn.close()
+
+
 def _send_otp_email(recipient_email: str, otp_code: str) -> tuple[bool, str]:
     """
-    Send an OTP email via configured SMTP (Brevo, Gmail, or compatible relay).
+    Send an OTP email via Brevo HTTPS API (when BREVO_API_KEY is set)
+    or configured SMTP (Brevo SMTP, Gmail, or compatible relay).
 
     Returns (True, "") on success or (False, generic_error_msg) on failure.
     """
@@ -374,6 +413,9 @@ def _send_otp_email(recipient_email: str, otp_code: str) -> tuple[bool, str]:
             </body>
         </html>
         """
+
+        if BREVO_API_KEY:
+            return _send_via_brevo_api(recipient_email, subject, html_body)
 
         message = MIMEMultipart("alternative")
         message["Subject"] = subject

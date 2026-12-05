@@ -205,6 +205,10 @@
           body: JSON.stringify(payload),
         })
           .then(function (r) {
+            const ct = r.headers.get("content-type") || "";
+            if (!ct.includes("application/json")) {
+              throw new Error("HTTP " + r.status);
+            }
             return r.json();
           })
           .then(function (data) {
@@ -221,8 +225,12 @@
               sendBtn.textContent = "Send Code";
             }
           })
-          .catch(function () {
-            showErr(err, "Network error. Please try again.");
+          .catch(function (e) {
+            const msg =
+              e && e.message && e.message.startsWith("HTTP ")
+                ? "Server error (" + e.message + "). Please try again."
+                : "Network error. Please try again.";
+            showErr(err, msg);
             sendBtn.disabled = false;
             sendBtn.textContent = "Send Code";
           });
@@ -254,6 +262,10 @@
           body: JSON.stringify({ email: email, otp: code }),
         })
           .then(function (r) {
+            const ct = r.headers.get("content-type") || "";
+            if (!ct.includes("application/json")) {
+              throw new Error("HTTP " + r.status);
+            }
             return r.json();
           })
           .then(function (data) {

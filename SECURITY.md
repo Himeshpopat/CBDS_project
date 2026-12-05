@@ -70,11 +70,9 @@ This document summarizes the security controls implemented for the Color Vision 
    - Copy `.env.example` to `.env` (never commit `.env`) and fill in `SECRET_KEY`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `OTP_SENDER_EMAIL`, and `OTP_SENDER_PASSWORD`.
 3. **Configure Render Environment Variables:**
    - `SECRET_KEY` = newly generated 64-char hex secret
-   - `SMTP_HOST` = `smtp-relay.brevo.com` (or `smtp.gmail.com`)
-   - `SMTP_PORT` = `587`
-   - `SMTP_USER` = your Brevo SMTP login (omit for Gmail)
    - `OTP_SENDER_EMAIL` = verified sender email address
-   - `OTP_SENDER_PASSWORD` = Brevo SMTP key (or newly rotated Gmail App Password)
+   - `BREVO_API_KEY` = Brevo HTTP API v3 key (`xkeysib-...`, recommended on Render Free Tier since outbound SMTP port 587 may be blocked; uses HTTPS port 443)
+   - *Or* for SMTP instead of `BREVO_API_KEY`: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `OTP_SENDER_PASSWORD`
    - `FLASK_ENV` = `production`
    - `SESSION_COOKIE_SECURE` = `1`
    - (Optional) `CBDS_DB_PATH` = `/var/data/test_results.db` (if using a Render Persistent Disk)

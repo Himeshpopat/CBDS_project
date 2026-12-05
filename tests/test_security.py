@@ -689,6 +689,7 @@ def test_proxyfix_active_in_render_production():
 
 
 def test_send_otp_uses_configured_brevo_smtp(monkeypatch):
+    monkeypatch.setattr(app_module, "BREVO_API_KEY", "")
     monkeypatch.setattr(app_module, "SMTP_HOST", "smtp-relay.brevo.com")
     monkeypatch.setattr(app_module, "SMTP_PORT", 587)
     monkeypatch.setattr(app_module, "SMTP_USER", "brevo-login@smtp-brevo.com")
@@ -725,3 +726,44 @@ def test_send_otp_uses_configured_brevo_smtp(monkeypatch):
     assert calls["starttls"] is True
     assert calls["login"] == ("brevo-login@smtp-brevo.com", "brevo-smtp-key")
     assert calls["sendmail"] == ("verified@example.com", "user@example.com", True)
+
+
+def test_send_otp_uses_brevo_https_api(monkeypatch):
+    monkeypatch.setattr(app_module, "BREVO_API_KEY", "xkeysib-test-api-key")
+    monkeypatch.setattr(app_module, "OTP_SENDER_EMAIL", "verified@example.com")
+
+    calls = {}
+
+    class DummyResponse:
+        status = 201
+
+        def read(self):
+            return b'{"messageId":"<abc@brevo>"}'
+
+    class DummyHTTPSConnection:
+        def __init__(self, host, port, timeout=None):
+            calls["init"] = (host, port, timeout)
+
+        def request(self, method, path, body=None, headers=None):
+            calls["request"] = (method, path, json.loads(body), headers)
+
+        def getresponse(self):
+            return DummyResponse()
+
+        def close(self):
+            calls["closed"] = True
+
+    with patch.object(app_module.http.client, "HTTPSConnection", DummyHTTPSConnection):
+        ok, err = app_module._send_otp_email("user@example.com", "654321")
+
+    assert ok is True
+    assert err == ""
+    assert calls["init"] == ("api.brevo.com", 443, 15)
+    method, path, body, headers = calls["request"]
+    assert method == "POST"
+    assert path == "/v3/smtp/email"
+    assert body["sender"]["email"] == "verified@example.com"
+    assert body["to"] == [{"email": "user@example.com"}]
+    assert "654321" in body["htmlContent"]
+    assert headers["api-key"] == "xkeysib-test-api-key"
+    assert calls["closed"] is True
