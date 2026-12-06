@@ -9,37 +9,56 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 
     <style>
+        .dash-hero {
+            width: min(92%, 1080px);
+            padding: 28px 36px;
+            margin: auto;
+        }
+
         .dashboard-title {
-            margin-bottom: 12px;
+            margin-bottom: 8px;
         }
 
         .dashboard-grid {
             display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 24px;
-            margin-top: 28px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 20px;
+            margin: 22px auto 0;
+            max-width: 880px;
+        }
+
+        .dashboard-grid.compact-row {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 16px;
+            max-width: 100%;
+            margin-top: 20px;
         }
 
         .card {
-            padding: 34px 28px;
-            border-radius: 22px;
+            padding: 32px 24px;
+            border-radius: 20px;
             background: rgba(255, 255, 255, 0.07);
             backdrop-filter: blur(25px);
             cursor: pointer;
-            font-size: 20px;
-            font-weight: bold;
+            font-size: 19px;
+            font-weight: 700;
             position: relative;
             overflow: hidden;
-            transition: all 0.35s ease;
-            animation: cardEntry 0.7s ease forwards;
+            transition: all 0.3s ease;
+            animation: cardEntry 0.6s ease forwards;
             opacity: 0;
             transform-style: preserve-3d;
             text-align: center;
         }
 
+        .dashboard-grid.compact-row .card {
+            padding: 22px 14px;
+            font-size: 16px;
+        }
+
         @keyframes cardEntry {
             from {
-                transform: translateY(28px) rotateX(12deg);
+                transform: translateY(20px) rotateX(10deg);
                 opacity: 0;
             }
             to {
@@ -49,15 +68,15 @@
         }
 
         .card:hover {
-            transform: translateY(-8px) scale(1.03);
-            box-shadow: 0 24px 54px rgba(0, 0, 0, 0.6);
+            transform: translateY(-6px) scale(1.02);
+            box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55);
         }
 
         .card::before {
             content: "";
             position: absolute;
             inset: -3px;
-            border-radius: 26px;
+            border-radius: 24px;
             background: linear-gradient(45deg, #00f2fe, #4facfe, #6a11cb, #00f2fe);
             background-size: 300% 300%;
             animation: borderMove 6s linear infinite;
@@ -92,30 +111,58 @@
         }
 
         .icon {
-            font-size: 46px;
-            margin-bottom: 14px;
+            font-size: 42px;
+            margin-bottom: 12px;
             animation: floatIcon 3s ease-in-out infinite;
+        }
+
+        .dashboard-grid.compact-row .icon {
+            font-size: 34px;
+            margin-bottom: 8px;
+        }
+
+        .gif {
+            width: 56px;
+            height: 56px;
+        }
+
+        .dashboard-grid.compact-row .gif {
+            width: 40px;
+            height: 40px;
         }
 
         @keyframes floatIcon {
             0% { transform: translateY(0); }
-            50% { transform: translateY(-6px); }
+            50% { transform: translateY(-5px); }
             100% { transform: translateY(0); }
         }
 
-        @media(max-width: 768px) {
-            .dashboard-grid {
-                grid-template-columns: 1fr;
-                gap: 16px;
-            }
-            .card {
-                padding: 26px 20px;
+        .history-panel {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 12px 18px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            margin: 0 auto;
+        }
+
+        .history-panel th,
+        .history-panel td {
+            padding: 7px 10px;
+            font-size: 14px;
+        }
+
+        @media(max-width: 900px) {
+            .dashboard-grid.compact-row {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
             }
         }
 
-        .gif {
-            width: 64px;
-            height: 64px;
+        @media(max-width: 600px) {
+            .dashboard-grid,
+            .dashboard-grid.compact-row {
+                grid-template-columns: 1fr;
+                gap: 14px;
+            }
         }
     </style>
 </head>
@@ -148,72 +195,83 @@
         </div>
     </nav>
 
-    <section class="hero">
-        <div class="status-header" style="margin-bottom: 24px;">
-            {% if session.get('user_id') %}
-                <h1 class="dashboard-title">Welcome, {{ session['user_name'] }}</h1>
-                <p style="margin-bottom: 16px;">Your recent test activity:</p>
+    <section class="hero dash-hero">
+        {% if session.get('user_id') %}
+            <h1 class="dashboard-title">Welcome, {{ session['user_name'] }}</h1>
+            <p style="margin-bottom: 14px;">Your recent test activity &amp; screening tools:</p>
 
-                {% if user_history %}
-                <div class="table-scroll" style="background: rgba(255,255,255,0.05); border-radius: 15px; padding: 16px 20px; border: 1px solid rgba(255,255,255,0.1);">
-                    <table style="width: 100%; text-align: left; border-collapse: collapse;">
-                        <tr style="border-bottom: 1px solid rgba(255,255,255,0.2); color: #ffc83c;">
-                            <th style="padding: 10px;">Date</th>
-                            <th style="padding: 10px;">Test</th>
-                            <th style="padding: 10px;">Result</th>
-                        </tr>
-                        {% for test in user_history %}
-                        <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
-                            <td style="padding: 10px;">{{ test.timestamp.split(' ')[0] }}</td>
-                            <td style="padding: 10px;">{{ test.test_type|capitalize }}</td>
-                            <td style="padding: 10px;">{{ test.diagnosis }}</td>
-                        </tr>
-                        {% endfor %}
-                    </table>
-                </div>
-                <div style="margin-top: 16px;">
-                    <button type="button" data-href="{{ url_for('reports') }}" style="padding: 10px 24px; font-size: 14px;">View Full Reports &amp; PDFs →</button>
-                </div>
-                {% else %}
-                    <p style="color: #ffc83c; margin-bottom: 8px;">No previous history found. Start your first test below!</p>
-                {% endif %}
-
+            {% if user_history %}
+            <div class="table-scroll history-panel">
+                <table style="width: 100%; text-align: left; border-collapse: collapse;">
+                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.2); color: #ffc83c;">
+                        <th>Date</th>
+                        <th>Test</th>
+                        <th>Result</th>
+                    </tr>
+                    {% for test in user_history %}
+                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
+                        <td>{{ test.timestamp.split(' ')[0] }}</td>
+                        <td>{{ test.test_type|capitalize }}</td>
+                        <td>{{ test.diagnosis }}</td>
+                    </tr>
+                    {% endfor %}
+                </table>
+            </div>
+            <div style="margin-top: 12px;">
+                <button type="button" data-href="{{ url_for('reports') }}" style="padding: 9px 22px; font-size: 13.5px;">View Full Reports &amp; PDFs →</button>
+            </div>
             {% else %}
-                <h1 class="dashboard-title">Global Statistics</h1>
-                <p style="font-size: 16px; margin-bottom: 18px;">Statistics from <strong>{{ global_stats.total }}</strong> tests taken globally</p>
-
-                <div style="background: rgba(255, 255, 255, 0.05); border-radius: 20px; padding: 20px; max-width: 780px;
-                        margin: 0 auto 24px auto; border: 1px solid rgba(255, 255, 255, 0.15); box-shadow: 0 12px 28px rgba(0,0,0,0.28);
-                        backdrop-filter: blur(10px);">
-                    <div style="position: relative; height: 320px; width: 100%;">
-                        <canvas id="globalStatsChart"></canvas>
-                    </div>
-                </div>
-                <script type="application/json" id="global-stats-data">{{ global_stats | tojson }}</script>
+                <p style="color: #ffc83c; margin-bottom: 8px;">No previous history found. Start your first test below!</p>
             {% endif %}
-        </div>
 
-        <div class="dashboard-grid">
-            <div class="card" data-href="{{ url_for('test') }}" style="animation-delay: 0.05s;">
-                <div class="icon">🎨</div>
-                Ishihara Test
+            <div class="dashboard-grid compact-row">
+                <div class="card" data-href="{{ url_for('test') }}" style="animation-delay: 0.05s;">
+                    <div class="icon">🎨</div>
+                    Ishihara Test
+                </div>
+
+                <div class="card" data-href="{{ url_for('d15') }}" style="animation-delay: 0.1s;">
+                    <div class="icon"><img src="{{ url_for('static', filename='images/wheel.png') }}" class="gif" alt="D-15"></div>
+                    D-15 Test
+                </div>
+
+                <div class="card" data-href="{{ url_for('mosaic') }}" style="animation-delay: 0.15s;">
+                    <div class="icon"><img src="{{ url_for('static', filename='images/color-box.png') }}" class="gif" alt="Mosaic"></div>
+                    Mosaic Test
+                </div>
+
+                <div class="card" data-href="{{ url_for('simulation') }}" style="animation-delay: 0.2s;">
+                    <div class="icon">👁️</div>
+                    Simulation
+                </div>
             </div>
 
-            <div class="card" data-href="{{ url_for('d15') }}" style="animation-delay: 0.1s;">
-                <div class="icon"><img src="{{ url_for('static', filename='images/wheel.png') }}" class="gif" alt="D-15"></div>
-                D-15 Test
-            </div>
+        {% else %}
+            <h1 class="dashboard-title">Screening Dashboard</h1>
+            <p style="margin-bottom: 8px;">Choose a color vision test or try the simulator. <a href="{{ url_for('login') }}" style="color:#4facfe; text-decoration:none; font-weight:600;">Log in</a> to save personal reports, or view global stats on <a href="{{ url_for('about') }}" style="color:#4facfe; text-decoration:none; font-weight:600;">About CVD</a>.</p>
 
-            <div class="card" data-href="{{ url_for('mosaic') }}" style="animation-delay: 0.15s;">
-                <div class="icon"><img src="{{ url_for('static', filename='images/color-box.png') }}" class="gif" alt="Mosaic"></div>
-                Mosaic Test
-            </div>
+            <div class="dashboard-grid">
+                <div class="card" data-href="{{ url_for('test') }}" style="animation-delay: 0.05s;">
+                    <div class="icon">🎨</div>
+                    Ishihara Test
+                </div>
 
-            <div class="card" data-href="{{ url_for('simulation') }}" style="animation-delay: 0.2s;">
-                <div class="icon">👁️</div>
-                Simulation
+                <div class="card" data-href="{{ url_for('d15') }}" style="animation-delay: 0.1s;">
+                    <div class="icon"><img src="{{ url_for('static', filename='images/wheel.png') }}" class="gif" alt="D-15"></div>
+                    D-15 Test
+                </div>
+
+                <div class="card" data-href="{{ url_for('mosaic') }}" style="animation-delay: 0.15s;">
+                    <div class="icon"><img src="{{ url_for('static', filename='images/color-box.png') }}" class="gif" alt="Mosaic"></div>
+                    Mosaic Test
+                </div>
+
+                <div class="card" data-href="{{ url_for('simulation') }}" style="animation-delay: 0.2s;">
+                    <div class="icon">👁️</div>
+                    Simulation
+                </div>
             </div>
-        </div>
+        {% endif %}
     </section>
 
     <div class="bubbles">
@@ -225,7 +283,6 @@
         © 2026 Color Vision Detector | Academic Project
     </footer>
 
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
     <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
 </body>

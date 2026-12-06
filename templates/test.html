@@ -33,17 +33,17 @@
     </div>
   </nav>
 
-  <section class="hero ishihara-page">
+  <section class="hero ishihara-page test-hero">
     <h1>Ishihara Test</h1>
-    <p id="questionCount" style="margin-bottom: 12px;">Question 1 of {{ total_questions }}</p>
+    <p id="questionCount" style="margin-bottom: 10px; font-size: 14px;">Question 1 of {{ total_questions }}</p>
 
-    <div class="progress-container">
+    <div class="progress-container" style="margin-bottom: 16px;">
       <div id="progressBar" class="progress-bar"></div>
     </div>
 
-    <div class="test-content">
+    <div class="test-content" style="gap: 14px;">
 
-      <img id="plateImage" src="{{ url_for('static', filename='images/plate1.png') }}" width="260"
+      <img id="plateImage" src="{{ url_for('static', filename='images/plate1.png') }}" width="230"
         alt="Ishihara Plate">
 
       <input type="text" id="answerInput" placeholder="Enter number you see" tabindex="-1">

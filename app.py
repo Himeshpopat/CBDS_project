@@ -2014,7 +2014,6 @@ def index():
 def dashboard():
     user_id = session.get("user_id")
     user_history = []
-    global_stats = None
 
     raw_auto = session.pop("auto_download", None)
     auto_download_url = None
@@ -2027,44 +2026,48 @@ def dashboard():
             elif rid is None:
                 auto_download_url = url_for(ep)
 
-    with get_db() as conn:
-        if user_id:
+    if user_id:
+        with get_db() as conn:
             rows = conn.execute(
                 "SELECT id, test_type, score, total_questions, diagnosis, timestamp "
                 "FROM test_results WHERE user_id = ? ORDER BY id DESC LIMIT 5",
                 (user_id,),
             ).fetchall()
             user_history = [dict(row) for row in rows]
-        else:
-            total_tests = conn.execute("SELECT COUNT(*) FROM test_results").fetchone()[0]
-            stats_rows = conn.execute(
-                "SELECT diagnosis, COUNT(*) as count FROM test_results GROUP BY diagnosis"
-            ).fetchall()
-            merged_stats = {}
-            for row in stats_rows:
-                raw_diag = row["diagnosis"] if row["diagnosis"] else "Normal Color Vision"
-                clean_diag = (
-                    raw_diag.replace("blind", "Blind").replace("weak", "Weak").strip()
-                )
-                merged_stats[clean_diag] = merged_stats.get(clean_diag, 0) + row["count"]
-
-            global_stats = {
-                "total": total_tests,
-                "labels": list(merged_stats.keys()),
-                "data": list(merged_stats.values()),
-            }
 
     return render_template(
         "dashboard.html",
         user_history=user_history,
-        global_stats=global_stats,
         auto_download=auto_download_url,
     )
 
 
+def _get_global_stats() -> dict:
+    """Aggregate global screening counts across all stored test results."""
+    with get_db() as conn:
+        total_tests = conn.execute("SELECT COUNT(*) FROM test_results").fetchone()[0]
+        stats_rows = conn.execute(
+            "SELECT diagnosis, COUNT(*) as count FROM test_results GROUP BY diagnosis"
+        ).fetchall()
+
+    merged_stats = {}
+    for row in stats_rows:
+        raw_diag = row["diagnosis"] if row["diagnosis"] else "Normal Color Vision"
+        clean_diag = (
+            raw_diag.replace("blind", "Blind").replace("weak", "Weak").strip()
+        )
+        merged_stats[clean_diag] = merged_stats.get(clean_diag, 0) + row["count"]
+
+    return {
+        "total": total_tests,
+        "labels": list(merged_stats.keys()),
+        "data": list(merged_stats.values()),
+    }
+
+
 @app.route("/about")
 def about():
-    return render_template("about.html")
+    return render_template("about.html", global_stats=_get_global_stats())
 
 
 @app.route("/simulation")

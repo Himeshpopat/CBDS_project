@@ -6,39 +6,94 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 
     <style>
-        .about-container {
-            width: 100%;
-            max-width: 820px;
-            margin: 22px auto 0;
+        .about-hero {
+            width: min(94%, 1140px);
+            padding: 26px 32px;
+            margin: auto;
+        }
+
+        .about-layout {
+            display: grid;
+            grid-template-columns: 1.35fr 1fr;
+            gap: 22px;
+            margin-top: 18px;
+            align-items: stretch;
+        }
+
+        .about-cards-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
             text-align: left;
         }
 
         .about-card {
             background: rgba(255, 255, 255, 0.08);
             backdrop-filter: blur(20px);
-            padding: 24px 28px;
-            border-radius: 20px;
-            margin-bottom: 18px;
-            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            padding: 18px 20px;
+            border-radius: 16px;
+            transition: transform 0.25s ease, box-shadow 0.25s ease;
         }
 
         .about-card:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 20px 44px rgba(0, 0, 0, 0.5);
+            transform: translateY(-3px);
+            box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
         }
 
         .about-card h2 {
             margin-top: 0;
-            margin-bottom: 10px;
-            font-size: 20px;
-            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+            font-size: 16.5px;
+            color: #ffc83c;
+            letter-spacing: 0.3px;
         }
 
         .about-card p {
-            font-size: 15px;
-            line-height: 1.6;
-            opacity: 0.9;
+            font-size: 13.5px;
+            line-height: 1.5;
+            opacity: 0.92;
             margin-bottom: 0;
+        }
+
+        .global-stats-card {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 18px;
+            padding: 18px 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .global-stats-card h2 {
+            margin: 0 0 4px;
+            font-size: 18px;
+            color: #ffc83c;
+        }
+
+        .global-stats-sub {
+            font-size: 13px;
+            margin: 0 0 12px;
+            opacity: 0.85;
+        }
+
+        .global-chart-wrap {
+            position: relative;
+            height: 280px;
+            width: 100%;
+            margin: auto 0;
+        }
+
+        @media(max-width: 960px) {
+            .about-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media(max-width: 640px) {
+            .about-cards-grid {
+                grid-template-columns: 1fr;
+            }
         }
     </style>
 </head>
@@ -70,57 +125,52 @@
         </div>
     </nav>
 
-    <section class="hero">
+    <section class="hero about-hero">
         <h1>About Color Vision Deficiency</h1>
 
-        <div class="about-container">
+        <div class="about-layout">
+            <div class="about-cards-grid">
+                <div class="about-card">
+                    <h2>What is CVD?</h2>
+                    <p>
+                        Color Vision Deficiency (CVD), or color blindness, occurs when cone cells in the retina have reduced sensitivity to specific wavelengths of light, most commonly affecting red-green perception.
+                    </p>
+                </div>
 
-            <div class="about-card">
-                <h2>What is CVD?</h2>
-                <p>
-                    Color Vision Deficiency (CVD), commonly known as color blindness,
-                    is a condition in which individuals have difficulty distinguishing
-                    certain colors due to abnormalities in the cone cells of the retina.
-                    It most commonly affects red-green color perception.
-                </p>
+                <div class="about-card">
+                    <h2>Types of CVD</h2>
+                    <p>
+                        <strong>Protanopia:</strong> Reduced red light sensitivity.<br>
+                        <strong>Deuteranopia:</strong> Reduced green light sensitivity (most common).<br>
+                        <strong>Tritanopia:</strong> Rare blue-yellow discrimination deficiency.
+                    </p>
+                </div>
+
+                <div class="about-card">
+                    <h2>How It Is Screened</h2>
+                    <p>
+                        Screening combines <strong>Ishihara</strong> pseudoisochromatic plates, <strong>Farnsworth D-15</strong> hue arrangement, and <strong>Mosaic</strong> color grouping along Protan, Deutan, and Tritan confusion axes.
+                    </p>
+                </div>
+
+                <div class="about-card">
+                    <h2>Disclaimer &amp; Privacy</h2>
+                    <p>
+                        Educational screening tool only—not a medical diagnosis. Account details and results are stored solely for your reports and can be deleted anytime from the Reports page.
+                    </p>
+                </div>
             </div>
 
-            <div class="about-card">
-                <h2>Types of Color Vision Deficiency</h2>
-                <p>
-                    <strong>Protanopia:</strong> Reduced sensitivity to red light, making
-                    red colors appear darker and harder to distinguish from green.
-                    <br><br>
-                    <strong>Deuteranopia:</strong> Reduced sensitivity to green light.
-                    This is the most common type of color vision deficiency.
-                    <br><br>
-                    <strong>Tritanopia:</strong> A rare condition affecting blue-yellow
-                    color discrimination.
-                </p>
+            <div class="global-stats-card">
+                <div>
+                    <h2>Global Screening Statistics</h2>
+                    <p class="global-stats-sub">Aggregated across <strong class="tabular-nums">{{ global_stats.total }}</strong> tests taken</p>
+                </div>
+                <div class="global-chart-wrap">
+                    <canvas id="globalStatsChart"></canvas>
+                </div>
+                <script type="application/json" id="global-stats-data">{{ global_stats | tojson }}</script>
             </div>
-
-            <div class="about-card">
-                <h2>How is it Detected?</h2>
-                <p>
-                    Color Vision Deficiency is commonly screened using Ishihara
-                    Test Plates, Farnsworth D-15 disc arrangement, and Mosaic color
-                    grouping tasks. Difficulty identifying patterns or ordering hues
-                    along specific confusion axes may indicate a color vision deficiency.
-                </p>
-            </div>
-
-            <div class="about-card" style="margin-bottom: 0;">
-                <h2>Important Note &amp; Privacy</h2>
-                <p>
-                    This web application provides a digital screening tool for
-                    awareness and educational purposes only. It is not a substitute
-                    for professional medical diagnosis. For accurate assessment,
-                    consultation with a certified ophthalmologist is recommended.
-                    <br><br>
-                    <strong>Privacy:</strong> Account details and screening results are stored solely to display your personal history and PDF reports. Signed-in users may delete individual results or their entire account at any time from the Reports page.
-                </p>
-            </div>
-
         </div>
     </section>
 
@@ -133,7 +183,9 @@
         © 2026 Color Vision Detector | Academic Project
     </footer>
 
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
 </body>
 
 </html>
