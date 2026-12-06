@@ -2,7 +2,7 @@
 <html>
 
 <head>
-    <title>Color Vision Simulation</title>
+    <title>Color Vision Simulation - Color Vision Deficiency Detector</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 
     <style>
@@ -10,7 +10,7 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 14px;
+            gap: 16px;
         }
 
         .sim-toolbar {
@@ -20,11 +20,8 @@
             flex-wrap: wrap;
             gap: 12px;
             width: 100%;
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 16px;
-            padding: 12px 16px;
-            box-sizing: border-box;
+            padding: 14px 20px;
+            border-radius: 18px;
         }
 
         .upload-btn-label {
@@ -33,9 +30,9 @@
             gap: 8px;
             padding: 10px 18px;
             border-radius: 30px;
-            border: 1.5px dashed rgba(255, 255, 255, 0.5);
+            border: 1.5px dashed rgba(255, 255, 255, 0.45);
             cursor: pointer;
-            font-size: 14px;
+            font-size: 13.5px;
             font-weight: 600;
             transition: background 0.25s, border-color 0.25s;
         }
@@ -61,38 +58,58 @@
         .image-grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 18px;
+            gap: 20px;
             width: 100%;
         }
 
         .image-box {
-            background: rgba(255, 255, 255, 0.07);
-            backdrop-filter: blur(15px);
-            padding: 14px;
-            border-radius: 16px;
-            text-align: center;
-            height: clamp(200px, 38vh, 320px);
+            padding: 16px;
+            height: clamp(220px, 38vh, 330px);
             display: flex;
             flex-direction: column;
             align-items: center;
-            justify-content: center;
-            box-sizing: border-box;
+            justify-content: space-between;
+            position: relative;
         }
 
         .image-box h3 {
-            margin: 0 0 8px;
-            font-size: 14px;
-            letter-spacing: 0.8px;
+            margin: 0;
+            font-size: 13px;
+            letter-spacing: 1px;
             text-transform: uppercase;
             color: #ffc83c;
         }
 
+        .image-preview-area {
+            flex: 1;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            margin-top: 8px;
+            border-radius: 12px;
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px dashed rgba(255, 255, 255, 0.12);
+            position: relative;
+        }
+
+        .image-preview-area::before {
+            content: "Upload an image above to preview";
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.42);
+            position: absolute;
+            pointer-events: none;
+        }
+
         .image-box img {
             max-width: 100%;
-            max-height: calc(100% - 28px);
+            max-height: 100%;
             object-fit: contain;
             border-radius: 10px;
             transition: filter 0.3s ease;
+            position: relative;
+            z-index: 1;
         }
 
         #originalImage:not([src]),
@@ -139,9 +156,12 @@
     </nav>
 
     <section class="hero test-hero sim-wrapper">
-        <h1>Color Vision Simulation</h1>
+        <div>
+            <span class="eyebrow">Live Perception Preview</span>
+            <h1>Color Vision Simulation</h1>
+        </div>
 
-        <div class="sim-toolbar">
+        <div class="glass-panel sim-toolbar">
             <label class="upload-btn-label">
                 📁 Choose Image
                 <input type="file" id="imageUpload" accept="image/*" hidden>
@@ -160,14 +180,18 @@
         <div id="simUploadError" style="color:#ff8a80; font-size:13px; display:none;"></div>
 
         <div class="image-grid">
-            <div class="image-box">
+            <div class="glass-panel image-box">
                 <h3>Original</h3>
-                <img id="originalImage" alt="Original uploaded preview">
+                <div class="image-preview-area">
+                    <img id="originalImage" alt="Original uploaded preview">
+                </div>
             </div>
 
-            <div class="image-box">
+            <div class="glass-panel image-box">
                 <h3>Simulated</h3>
-                <img id="simulatedImage" alt="Simulated CVD preview">
+                <div class="image-preview-area">
+                    <img id="simulatedImage" alt="Simulated preview">
+                </div>
             </div>
         </div>
 

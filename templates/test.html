@@ -2,7 +2,7 @@
 <html>
 
 <head>
-  <title>Ishihara Test</title>
+  <title>Ishihara Test - Color Vision Deficiency Detector</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 
@@ -34,23 +34,25 @@
   </nav>
 
   <section class="hero ishihara-page test-hero">
+    <span class="eyebrow" id="questionCount">Question 1 of {{ total_questions }}</span>
     <h1>Ishihara Test</h1>
-    <p id="questionCount" style="margin-bottom: 10px; font-size: 14px;">Question 1 of {{ total_questions }}</p>
 
-    <div class="progress-container" style="margin-bottom: 16px;">
+    <div class="progress-container">
       <div id="progressBar" class="progress-bar"></div>
     </div>
 
-    <div class="test-content" style="gap: 14px;">
+    <div class="glass-panel ishihara-stage">
+      <div class="plate-frame">
+        <img id="plateImage" src="{{ url_for('static', filename='images/plate1.png') }}" width="235"
+          alt="Ishihara Plate">
+      </div>
 
-      <img id="plateImage" src="{{ url_for('static', filename='images/plate1.png') }}" width="230"
-        alt="Ishihara Plate">
-
-      <input type="text" id="answerInput" placeholder="Enter number you see" tabindex="-1">
-      <p class="input-hint">Type <strong>0</strong> if you cannot see a number · Press Enter or Next</p>
-
-      <button type="button" id="nextPlateBtn">Next</button>
-
+      <div class="ishihara-controls">
+        <label for="answerInput">What number do you see in the plate?</label>
+        <input type="text" id="answerInput" placeholder="e.g. 12 (or 0 if none)" tabindex="-1">
+        <p class="input-hint">Type <strong>0</strong> if you cannot see any number · Press Enter or click Next</p>
+        <button type="button" id="nextPlateBtn" style="margin-top: 4px; width: 100%;">Next Plate →</button>
+      </div>
     </div>
 
     <form id="ishiharaForm" action="{{ url_for('ishihara_submit') }}" method="post" style="display:none;">

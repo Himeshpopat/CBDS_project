@@ -1,24 +1,24 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Farnsworth D-15 Color Vision Test</title>
+    <title>Farnsworth D-15 Test - Color Vision Deficiency Detector</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <style>
         .d15-hero {
-            width: min(94%, 1080px);
+            width: min(94%, 1060px);
             margin: 36px auto 28px;
         }
 
         .d15-wrapper { display:flex; flex-direction:column; align-items:center; gap:16px; width:100%; }
 
         .step-cards { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; width:100%; }
-        .step-card { background:rgba(255,255,255,0.07); border-radius:12px; padding:10px 12px; text-align:left; display:flex; gap:9px; align-items:flex-start; }
+        .step-card { padding:11px 13px; border-radius:14px; text-align:left; display:flex; gap:9px; align-items:flex-start; }
         .step-n { background:linear-gradient(135deg,#ff512f,#dd2476); border-radius:50%; width:22px; height:22px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:11px; flex-shrink:0; }
         .step-t { font-size:12.5px; color:#ccc; line-height:1.4; }
         .step-t strong { color:#fff; }
 
-        .tray-box { background:rgba(255,255,255,0.06); backdrop-filter:blur(18px); border-radius:18px; padding:18px 16px; width:100%; box-sizing:border-box; }
-        .tray-label { font-size:11.5px; color:#aaa; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:14px; }
+        .tray-box { padding:20px 18px; width:100%; }
+        .tray-label { font-size:11.5px; color:#bbb; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:14px; }
 
         .seq-row { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:center; gap:7px; }
         .seq-slot { display:flex; flex-direction:column; align-items:center; }
@@ -32,12 +32,12 @@
         .disc.drag-over { border-color:#4facfe; transform:translateY(-6px) scale(1.12); box-shadow:0 0 0 3px rgba(79,172,254,0.4); }
         .disc-pos { font-size:10.5px; color:rgba(255,255,255,0.45); margin-top:4px; font-weight:600; }
 
-        .hint { font-size:12.5px; color:#999; margin-top:12px; }
+        .hint { font-size:12.5px; color:#aaa; margin-top:12px; }
 
         .action-row { display:flex; gap:14px; align-items:center; flex-wrap:wrap; justify-content:center; }
         .btn-ghost { background:transparent; border:2px solid rgba(255,255,255,0.3); color:#ddd; padding:10px 26px; font-size:14.5px; }
         .btn-ghost:hover { background:rgba(255,255,255,0.08); transform:translateY(-2px); box-shadow:none; }
-        .note { font-size:11.5px; color:#999; max-width:620px; line-height:1.45; }
+        .note { font-size:11.5px; color:rgba(255,255,255,0.6); max-width:620px; line-height:1.45; }
 
         @media(max-width:900px) {
             .step-cards { grid-template-columns:repeat(2, minmax(0, 1fr)); }
@@ -77,19 +77,20 @@
 </nav>
 
 <section class="hero d15-hero">
+    <span class="eyebrow">Hue Arrangement Test</span>
     <h1>Farnsworth D-15 Test</h1>
-    <p style="margin-bottom: 14px; font-size: 14.5px;">Sort the colored discs into a smooth color sequence from START to END.</p>
+    <p class="page-subtitle" style="margin-bottom: 16px;">Sort the 14 colored discs into a smooth hue gradient from START to END.</p>
 
     <div class="d15-wrapper">
 
         <div class="step-cards">
-            <div class="step-card"><div class="step-n">1</div><div class="step-t"><strong>START</strong> (gold) is fixed as your reference.</div></div>
-            <div class="step-card"><div class="step-n">2</div><div class="step-t"><strong>Drag 14 discs</strong> into a smooth color gradient.</div></div>
-            <div class="step-card"><div class="step-n">3</div><div class="step-t">Match each disc to its <strong>closest neighbour</strong>.</div></div>
-            <div class="step-card"><div class="step-n">4</div><div class="step-t">Click <strong>Submit</strong> when ready. No time limit.</div></div>
+            <div class="glass-panel step-card"><div class="step-n">1</div><div class="step-t"><strong>START</strong> (gold) is fixed as your reference.</div></div>
+            <div class="glass-panel step-card"><div class="step-n">2</div><div class="step-t"><strong>Drag 14 discs</strong> into a smooth color gradient.</div></div>
+            <div class="glass-panel step-card"><div class="step-n">3</div><div class="step-t">Match each disc to its <strong>closest neighbour</strong>.</div></div>
+            <div class="glass-panel step-card"><div class="step-n">4</div><div class="step-t">Click <strong>Submit</strong> when ready. No time limit.</div></div>
         </div>
 
-        <div class="tray-box">
+        <div class="glass-panel tray-box">
             <div class="tray-label">&#9654; Your colour sequence — drag to reorder</div>
             <div class="seq-row" id="seqRow"></div>
             <div class="hint" id="hint">Drag any disc left or right to change its position</div>

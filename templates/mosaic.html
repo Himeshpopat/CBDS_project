@@ -2,21 +2,38 @@
 <html>
 
 <head>
-    <title>Mosaic Color Blindness Test</title>
+    <title>Mosaic Test - Color Vision Deficiency Detector</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <style>
+        .mosaic-console {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 24px;
+            align-items: center;
+            max-width: 820px;
+            margin: 0 auto;
+        }
+
+        .mosaic-board-wrap {
+            background: rgba(0, 0, 0, 0.28);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 20px;
+            padding: 16px;
+            display: flex;
+            justify-content: center;
+        }
+
         #mosaicBoard {
             display: grid;
             grid-template-columns: repeat(6, 1fr);
-            gap: 5px;
-            width: min(270px, 100%);
-            margin: 0 auto 10px;
+            gap: 6px;
+            width: 282px;
         }
 
         .m-tile {
-            width: 40px;
-            height: 40px;
-            border-radius: 7px;
+            width: 42px;
+            height: 42px;
+            border-radius: 8px;
             cursor: pointer;
             border: 3px solid transparent;
             transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
@@ -38,47 +55,59 @@
         .m-tile.grouped-2 { border-color: #60a5fa; box-shadow: 0 0 0 2px rgba(96,165,250,0.5); }
         .m-tile.grouped-3 { border-color: #f472b6; box-shadow: 0 0 0 2px rgba(244,114,182,0.5); }
 
-        .group-row {
+        .mosaic-panel {
+            padding: 22px 24px;
+            text-align: left;
             display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            justify-content: center;
-            margin: 0 auto 10px;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .instr-badge {
+            font-size: 13.5px;
+            color: rgba(255, 255, 255, 0.85);
+            margin: 0;
+            line-height: 1.45;
+        }
+
+        .group-row {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
         }
 
         .group-btn {
             display: flex;
             align-items: center;
-            justify-content: center;
-            gap: 7px;
+            justify-content: space-between;
+            gap: 8px;
             background: rgba(255,255,255,0.08);
-            border: 1.5px solid rgba(255,255,255,0.25);
+            border: 1.5px solid rgba(255,255,255,0.22);
             color: white;
-            font-size: 13px;
+            font-size: 13.5px;
             font-weight: 600;
-            padding: 7px 12px;
-            border-radius: 10px;
+            padding: 10px 12px;
+            border-radius: 12px;
             cursor: pointer;
             transition: all 0.2s;
-            min-width: 112px;
         }
 
         .group-btn .swatch {
-            width: 13px;
-            height: 13px;
-            border-radius: 3px;
+            width: 14px;
+            height: 14px;
+            border-radius: 4px;
             flex-shrink: 0;
         }
 
         .group-btn:hover  { background: rgba(255,255,255,0.16); transform: translateY(-2px); box-shadow: none; }
         .group-btn:active { transform: translateY(0); }
-        .group-btn.active-group { background: rgba(255,255,255,0.22); border-color: white; }
+        .group-btn.active-group { background: rgba(79,172,254,0.22); border-color: #4facfe; }
 
         .mosaic-actions {
-            display: flex;
-            gap: 12px;
-            justify-content: center;
-            margin-top: 2px;
+            display: grid;
+            grid-template-columns: 1fr 1.4fr;
+            gap: 10px;
+            margin-top: 4px;
         }
 
         .action-btn {
@@ -86,41 +115,37 @@
             border: 1px solid rgba(255,255,255,0.25);
             color: white;
             font-size: 14px;
-            padding: 9px 22px;
-            border-radius: 10px;
+            padding: 11px 16px;
+            border-radius: 12px;
             cursor: pointer;
             transition: all 0.2s;
         }
 
-        .action-btn:hover  { background: rgba(79,172,254,0.3); transform: translateY(-2px); box-shadow: none; }
-        .action-btn:active { transform: translateY(0); }
+        .action-btn:hover  { background: rgba(255,255,255,0.18); transform: translateY(-2px); box-shadow: none; }
 
         .next-btn {
-            background: rgba(79,172,254,0.25);
-            border-color: rgba(79,172,254,0.6);
+            background: linear-gradient(45deg, #ff512f, #dd2476);
+            border: none;
         }
 
-        .instr-badge {
-            display: inline-block;
-            background: rgba(255,255,255,0.1);
-            border: 1px solid rgba(255,255,255,0.2);
-            border-radius: 20px;
-            padding: 5px 14px;
-            font-size: 12.5px;
-            opacity: 0.9;
-            margin: 0 0 8px;
+        .next-btn:hover {
+            background: linear-gradient(45deg, #ff512f, #dd2476);
+            box-shadow: 0 10px 22px rgba(255, 80, 100, 0.35);
         }
 
         .g-count {
-            background: rgba(255,255,255,0.2);
+            background: rgba(255,255,255,0.18);
             border-radius: 10px;
-            padding: 1px 7px;
+            padding: 2px 8px;
             font-size: 11px;
             font-weight: 700;
         }
 
-        @media (max-width: 480px) {
-            #mosaicBoard { max-width: 246px; gap: 4px; }
+        @media (max-width: 768px) {
+            .mosaic-console {
+                grid-template-columns: 1fr;
+            }
+            #mosaicBoard { width: 252px; gap: 5px; }
             .m-tile { width: 37px; height: 37px; }
         }
     </style>
@@ -153,28 +178,30 @@
     </nav>
 
     <section class="hero ishihara-page test-hero">
+        <span class="eyebrow" id="questionCount">Round 1 of {{ total_questions }}</span>
         <h1>Mosaic Test</h1>
-        <p id="questionCount" style="margin-bottom: 8px; font-size: 14px;">Round 1 of {{ total_questions }}</p>
 
-        <div class="progress-container" style="margin-bottom: 12px;">
+        <div class="progress-container">
             <div id="progressBar" class="progress-bar"></div>
         </div>
 
-        <div class="test-content" style="text-align: center; gap: 10px;">
-
-            <p class="instr-badge" id="instrText">
-                Pick a group below, then tap tiles that belong to it
-            </p>
-
-            <div id="mosaicBoard"></div>
-
-            <div class="group-row" id="groupRow"></div>
-
-            <div class="mosaic-actions">
-                <button type="button" class="action-btn" id="mosaicResetBtn">↺ Reset</button>
-                <button type="button" class="action-btn next-btn" id="mosaicNextBtn">Next →</button>
+        <div class="mosaic-console">
+            <div class="mosaic-board-wrap">
+                <div id="mosaicBoard"></div>
             </div>
 
+            <div class="glass-panel mosaic-panel">
+                <p class="instr-badge" id="instrText">
+                    <strong>How to play:</strong> Select a color group below, then tap all tiles on the grid that belong to that hue family.
+                </p>
+
+                <div class="group-row" id="groupRow"></div>
+
+                <div class="mosaic-actions">
+                    <button type="button" class="action-btn" id="mosaicResetBtn">↺ Reset</button>
+                    <button type="button" class="action-btn next-btn" id="mosaicNextBtn">Next →</button>
+                </div>
+            </div>
         </div>
 
         <form id="mosaicForm" action="{{ url_for('submit_mosaic') }}" method="post" style="display:none;">

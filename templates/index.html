@@ -36,41 +36,64 @@
       {% endif %}
     {% endwith %}
 
-    <h1>Color Vision Deficiency Detection</h1>
-    <p>Screen your color vision with clinical-style tests, explore a live simulator, and export PDF reports.</p>
+    <span class="eyebrow">Clinical-Style Color Vision Screening</span>
+    <h1>Color Vision Deficiency Detector</h1>
+    <p class="page-subtitle">Screen for Protan, Deutan, and Tritan deficiencies in minutes—with instant diagnostics, live image simulation, and downloadable PDF reports.</p>
 
     <div class="home-actions-grid">
       <button type="button" class="home-action-card" data-href="{{ url_for('test') }}">
-        <div class="home-action-icon">🎨</div>
-        <div class="home-action-text">
-          <strong>Start Ishihara Test</strong>
-          <span>10-plate red-green screening (Protan &amp; Deutan)</span>
+        <div class="home-action-main">
+          <div class="home-action-icon">🎨</div>
+          <div class="home-action-text">
+            <span class="home-action-tag">Red–Green</span>
+            <strong>Ishihara Plate Test</strong>
+            <span>10 randomized plates to screen Protan &amp; Deutan sensitivity</span>
+          </div>
         </div>
+        <span class="home-action-arrow">→</span>
       </button>
 
       <button type="button" class="home-action-card" data-href="{{ url_for('d15') }}">
-        <div class="home-action-icon"><img src="{{ url_for('static', filename='images/wheel.png') }}" alt="D-15"></div>
-        <div class="home-action-text">
-          <strong>Farnsworth D-15 Test</strong>
-          <span>Arrange 14 hue discs across all 3 confusion axes</span>
+        <div class="home-action-main">
+          <div class="home-action-icon"><img src="{{ url_for('static', filename='images/wheel.png') }}" alt="D-15"></div>
+          <div class="home-action-text">
+            <span class="home-action-tag">All 3 Axes</span>
+            <strong>Farnsworth D-15 Test</strong>
+            <span>Arrange 14 hue discs to detect Protan, Deutan &amp; Tritan axes</span>
+          </div>
         </div>
+        <span class="home-action-arrow">→</span>
       </button>
 
       <button type="button" class="home-action-card" data-href="{{ url_for('mosaic') }}">
-        <div class="home-action-icon"><img src="{{ url_for('static', filename='images/color-box.png') }}" alt="Mosaic"></div>
-        <div class="home-action-text">
-          <strong>Mosaic Test</strong>
-          <span>Group 36 colored tiles across 3 screening rounds</span>
+        <div class="home-action-main">
+          <div class="home-action-icon"><img src="{{ url_for('static', filename='images/color-box.png') }}" alt="Mosaic"></div>
+          <div class="home-action-text">
+            <span class="home-action-tag">Hue Grouping</span>
+            <strong>Mosaic Color Test</strong>
+            <span>Group 36 colored tiles across 3 structured confusion rounds</span>
+          </div>
         </div>
+        <span class="home-action-arrow">→</span>
       </button>
 
       <button type="button" class="home-action-card" data-href="{{ url_for('simulation') }}">
-        <div class="home-action-icon">👁️</div>
-        <div class="home-action-text">
-          <strong>Try Color Vision Simulation</strong>
-          <span>Preview any image for Protanopia &amp; Deuteranopia</span>
+        <div class="home-action-main">
+          <div class="home-action-icon">👁️</div>
+          <div class="home-action-text">
+            <span class="home-action-tag">Live Preview</span>
+            <strong>Color Vision Simulation</strong>
+            <span>Preview any image for Protanopia &amp; Deuteranopia locally</span>
+          </div>
         </div>
+        <span class="home-action-arrow">→</span>
       </button>
+    </div>
+
+    <div class="trust-strip">
+      <span>✓ 3 Screening Tests</span>
+      <span>✓ Instant PDF Reports</span>
+      <span>✓ Private Browser Simulation</span>
     </div>
 
     <p class="privacy-note">

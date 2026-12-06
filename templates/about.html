@@ -2,19 +2,19 @@
 <html>
 
 <head>
-    <title>About Color Vision Deficiency</title>
+    <title>About Color Vision Deficiency - Color Vision Deficiency Detector</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 
     <style>
         .about-hero {
-            width: min(94%, 1140px);
-            margin: 36px auto 32px;
+            width: min(94%, 1120px);
+            margin: 36px auto 28px;
         }
 
         .about-layout {
             display: grid;
             grid-template-columns: 1.35fr 1fr;
-            gap: 22px;
+            gap: 20px;
             margin-top: 18px;
             align-items: stretch;
         }
@@ -27,38 +27,33 @@
         }
 
         .about-card {
-            background: rgba(255, 255, 255, 0.08);
-            backdrop-filter: blur(20px);
-            padding: 18px 20px;
-            border-radius: 16px;
+            padding: 20px 22px;
+            border-radius: 18px;
             transition: transform 0.25s ease, box-shadow 0.25s ease;
         }
 
         .about-card:hover {
             transform: translateY(-3px);
-            box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+            box-shadow: 0 18px 38px rgba(0, 0, 0, 0.45);
         }
 
         .about-card h2 {
             margin-top: 0;
             margin-bottom: 8px;
-            font-size: 16.5px;
+            font-size: 16px;
             color: #ffc83c;
             letter-spacing: 0.3px;
         }
 
         .about-card p {
             font-size: 13.5px;
-            line-height: 1.5;
-            opacity: 0.92;
+            line-height: 1.55;
+            opacity: 0.9;
             margin-bottom: 0;
         }
 
         .global-stats-card {
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            border-radius: 18px;
-            padding: 18px 20px;
+            padding: 20px 22px;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
@@ -78,7 +73,7 @@
 
         .global-chart-wrap {
             position: relative;
-            height: 280px;
+            height: 290px;
             width: 100%;
             margin: auto 0;
         }
@@ -125,18 +120,19 @@
     </nav>
 
     <section class="hero about-hero">
+        <span class="eyebrow">Background &amp; Community Insights</span>
         <h1>About Color Vision Deficiency</h1>
 
         <div class="about-layout">
             <div class="about-cards-grid">
-                <div class="about-card">
+                <div class="glass-panel about-card">
                     <h2>What is Color Vision Deficiency?</h2>
                     <p>
                         Color Vision Deficiency (color blindness) occurs when cone cells in the retina have reduced sensitivity to specific wavelengths of light, most commonly affecting red-green perception.
                     </p>
                 </div>
 
-                <div class="about-card">
+                <div class="glass-panel about-card">
                     <h2>Types of Deficiency</h2>
                     <p>
                         <strong>Protanopia:</strong> Reduced red light sensitivity.<br>
@@ -145,14 +141,14 @@
                     </p>
                 </div>
 
-                <div class="about-card">
+                <div class="glass-panel about-card">
                     <h2>How It Is Screened</h2>
                     <p>
                         Screening combines <strong>Ishihara</strong> pseudoisochromatic plates, <strong>Farnsworth D-15</strong> hue arrangement, and <strong>Mosaic</strong> color grouping along Protan, Deutan, and Tritan confusion axes.
                     </p>
                 </div>
 
-                <div class="about-card">
+                <div class="glass-panel about-card">
                     <h2>Disclaimer &amp; Privacy</h2>
                     <p>
                         Educational screening tool only—not a medical diagnosis. Account details and results are stored solely for your reports and can be deleted anytime from the Reports page.
@@ -160,7 +156,7 @@
                 </div>
             </div>
 
-            <div class="global-stats-card">
+            <div class="glass-panel global-stats-card">
                 <div>
                     <h2>Global Screening Statistics</h2>
                     <p class="global-stats-sub">Aggregated across <strong class="tabular-nums">{{ global_stats.total }}</strong> tests taken</p>
