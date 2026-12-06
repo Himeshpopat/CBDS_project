@@ -11,8 +11,7 @@
     <style>
         .dash-hero {
             width: min(92%, 1080px);
-            padding: 28px 36px;
-            margin: auto;
+            margin: 36px auto 32px;
         }
 
         .dashboard-title {
@@ -170,7 +169,7 @@
 <body>
 
     <nav class="main-nav">
-        <a href="{{ url_for('index') }}" class="logo">Color Vision Detector</a>
+        <a href="{{ url_for('index') }}" class="logo">Color Vision Deficiency Detector</a>
 
         <div class="nav-links">
             <a href="{{ url_for('dashboard') }}">Dashboard</a>
@@ -181,7 +180,7 @@
                 <a href="{{ url_for('reports') }}">Reports</a>
             {% endif %}
             <a href="{{ url_for('simulation') }}">Simulation</a>
-            <a href="{{ url_for('about') }}">About CVD</a>
+            <a href="{{ url_for('about') }}">About</a>
             <button type="button" class="mode-btn">Dark Mode</button>
 
             {% if session.get('user_id') %}
@@ -248,7 +247,7 @@
 
         {% else %}
             <h1 class="dashboard-title">Screening Dashboard</h1>
-            <p style="margin-bottom: 8px;">Choose a color vision test or try the simulator. <a href="{{ url_for('login') }}" style="color:#4facfe; text-decoration:none; font-weight:600;">Log in</a> to save personal reports, or view global stats on <a href="{{ url_for('about') }}" style="color:#4facfe; text-decoration:none; font-weight:600;">About CVD</a>.</p>
+            <p style="margin-bottom: 8px;">Choose a color vision test or try the simulator. <a href="{{ url_for('login') }}" style="color:#4facfe; text-decoration:none; font-weight:600;">Log in</a> to save personal reports, or view global stats on <a href="{{ url_for('about') }}" style="color:#4facfe; text-decoration:none; font-weight:600;">About</a>.</p>
 
             <div class="dashboard-grid">
                 <div class="card" data-href="{{ url_for('test') }}" style="animation-delay: 0.05s;">
@@ -280,7 +279,7 @@
     </div>
 
     <footer class="footer">
-        © 2026 Color Vision Detector | Academic Project
+        © 2026 Color Vision Deficiency Detector | Academic Project
     </footer>
 
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>

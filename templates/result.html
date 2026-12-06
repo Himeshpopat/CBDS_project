@@ -33,7 +33,7 @@
 </head>
 <body>
     <nav class="main-nav">
-        <a href="{{ url_for('index') }}" class="logo">Color Vision Detector</a>
+        <a href="{{ url_for('index') }}" class="logo">Color Vision Deficiency Detector</a>
         <div class="nav-links">
             <a href="{{ url_for('dashboard') }}">Dashboard</a>
             <a href="{{ url_for('test') }}">Ishihara</a>
@@ -43,7 +43,7 @@
             <a href="{{ url_for('reports') }}">Reports</a>
             {% endif %}
             <a href="{{ url_for('simulation') }}">Simulation</a>
-            <a href="{{ url_for('about') }}">About CVD</a>
+            <a href="{{ url_for('about') }}">About</a>
             <button type="button" class="mode-btn">Dark Mode</button>
             {% if session.get('user_id') %}
             <form method="POST" action="{{ url_for('logout') }}" class="nav-logout-form">
@@ -225,7 +225,7 @@
     </section>
 
     <div class="bubbles"><span></span><span></span><span></span><span></span><span></span><span></span></div>
-    <footer class="footer">© 2026 Color Vision Detector | Academic Project</footer>
+    <footer class="footer">© 2026 Color Vision Deficiency Detector | Academic Project</footer>
 
     {% if report and report.kind == 'd15' %}
     <script type="application/json" id="d15-order-data">{{ report.summary.full_order | tojson }}</script>

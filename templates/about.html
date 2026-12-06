@@ -2,14 +2,13 @@
 <html>
 
 <head>
-    <title>About CVD</title>
+    <title>About Color Vision Deficiency</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 
     <style>
         .about-hero {
             width: min(94%, 1140px);
-            padding: 26px 32px;
-            margin: auto;
+            margin: 36px auto 32px;
         }
 
         .about-layout {
@@ -101,7 +100,7 @@
 <body>
 
     <nav class="main-nav">
-        <a href="{{ url_for('index') }}" class="logo">Color Vision Detector</a>
+        <a href="{{ url_for('index') }}" class="logo">Color Vision Deficiency Detector</a>
 
         <div class="nav-links">
             <a href="{{ url_for('dashboard') }}">Dashboard</a>
@@ -112,7 +111,7 @@
             <a href="{{ url_for('reports') }}">Reports</a>
             {% endif %}
             <a href="{{ url_for('simulation') }}">Simulation</a>
-            <a href="{{ url_for('about') }}">About CVD</a>
+            <a href="{{ url_for('about') }}">About</a>
             <button type="button" class="mode-btn">Dark Mode</button>
             {% if session.get('user_id') %}
             <form method="POST" action="{{ url_for('logout') }}" class="nav-logout-form">
@@ -131,14 +130,14 @@
         <div class="about-layout">
             <div class="about-cards-grid">
                 <div class="about-card">
-                    <h2>What is CVD?</h2>
+                    <h2>What is Color Vision Deficiency?</h2>
                     <p>
-                        Color Vision Deficiency (CVD), or color blindness, occurs when cone cells in the retina have reduced sensitivity to specific wavelengths of light, most commonly affecting red-green perception.
+                        Color Vision Deficiency (color blindness) occurs when cone cells in the retina have reduced sensitivity to specific wavelengths of light, most commonly affecting red-green perception.
                     </p>
                 </div>
 
                 <div class="about-card">
-                    <h2>Types of CVD</h2>
+                    <h2>Types of Deficiency</h2>
                     <p>
                         <strong>Protanopia:</strong> Reduced red light sensitivity.<br>
                         <strong>Deuteranopia:</strong> Reduced green light sensitivity (most common).<br>
@@ -180,7 +179,7 @@
     </div>
 
     <footer class="footer">
-        © 2026 Color Vision Detector | Academic Project
+        © 2026 Color Vision Deficiency Detector | Academic Project
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>

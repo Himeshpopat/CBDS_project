@@ -2,19 +2,19 @@
 <html>
 
 <head>
-  <title>Color Vision Test</title>
+  <title>Color Vision Deficiency Detector</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 
 <body>
   <nav class="main-nav">
-    <a href="{{ url_for('index') }}" class="logo">Color Vision Detector</a>
+    <a href="{{ url_for('index') }}" class="logo">Color Vision Deficiency Detector</a>
     <div class="nav-links">
       <a href="{{ url_for('dashboard') }}">Dashboard</a>
       {% if session.get('user_id') %}
       <a href="{{ url_for('reports') }}">Reports</a>
       {% endif %}
-      <a href="{{ url_for('about') }}">About CVD</a>
+      <a href="{{ url_for('about') }}">About</a>
       <button type="button" class="mode-btn">Dark Mode</button>
       {% if session.get('user_id') %}
       <form method="POST" action="{{ url_for('logout') }}" class="nav-logout-form">
@@ -37,7 +37,7 @@
     {% endwith %}
 
     <h1>Color Vision Deficiency Detection</h1>
-    <p>Screen your color vision with clinical-style tests, explore a live CVD simulator, and export PDF reports.</p>
+    <p>Screen your color vision with clinical-style tests, explore a live simulator, and export PDF reports.</p>
 
     <div class="home-actions-grid">
       <button type="button" class="home-action-card" data-href="{{ url_for('test') }}">
@@ -67,7 +67,7 @@
       <button type="button" class="home-action-card" data-href="{{ url_for('simulation') }}">
         <div class="home-action-icon">👁️</div>
         <div class="home-action-text">
-          <strong>Try CVD Simulation</strong>
+          <strong>Try Color Vision Simulation</strong>
           <span>Preview any image for Protanopia &amp; Deuteranopia</span>
         </div>
       </button>
@@ -82,7 +82,7 @@
     <span></span><span></span><span></span>
     <span></span><span></span><span></span>
   </div>
-  <footer class="footer">© 2026 Color Vision Detector | Academic Project</footer>
+  <footer class="footer">© 2026 Color Vision Deficiency Detector | Academic Project</footer>
   <script src="{{ url_for('static', filename='js/script.js') }}"></script>
 </body>
 

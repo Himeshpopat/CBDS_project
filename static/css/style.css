@@ -82,18 +82,19 @@ body::after {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px 24px;
-  padding: 16px 40px;
+  gap: 10px 20px;
+  padding: 15px 36px;
   background: rgba(255, 255, 255, 0.05);
   backdrop-filter: blur(15px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   position: relative;
   z-index: 2;
 }
 
 .main-nav .logo {
-  font-size: 20px;
+  font-size: 17px;
   font-weight: 800;
-  letter-spacing: 1.5px;
+  letter-spacing: 1px;
   text-transform: uppercase;
   color: white;
   text-decoration: none;
@@ -136,9 +137,25 @@ body::after {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 }
 
-/* ================= GLASS CONTAINER ================= */
+/* ================= PAGE & AUTH CONTAINERS ================= */
 
 @keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ishihara-page {
+  opacity: 0;
+  animation: ishiharaRise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) forwards !important;
+}
+
+@keyframes ishiharaRise {
   from {
     opacity: 0;
     transform: translateY(12px);
@@ -149,47 +166,44 @@ body::after {
   }
 }
 
-.ishihara-page {
-  opacity: 0;
-  animation: ishiharaRise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards !important;
-}
-
-@keyframes ishiharaRise {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
+/* Consistent top spacing (36px) below navbar across every page, no giant outer card */
 .hero {
-  margin: 22px auto 28px;
-  width: min(92%, 1040px);
-  padding: 30px 36px;
-  border-radius: 24px;
-  backdrop-filter: blur(20px);
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  animation: fadeIn 0.55s ease;
+  margin: 36px auto 32px;
+  width: min(92%, 1100px);
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  animation: fadeIn 0.5s ease;
   position: relative;
   z-index: 2;
   box-sizing: border-box;
 }
 
 .hero-landing {
-  width: min(92%, 1120px);
-  padding: 36px 46px;
-  margin: auto;
+  width: min(92%, 1040px);
+  margin: 36px auto 32px;
 }
 
 .test-hero {
-  width: min(92%, 1020px);
-  padding: 22px 32px;
-  margin: auto;
+  width: min(92%, 980px);
+  margin: 36px auto 28px;
+}
+
+/* Focused glass card used strictly for compact Auth forms (Login, Signup, Reset) */
+.auth-card {
+  margin: 36px auto 32px;
+  padding: 30px 34px;
+  border-radius: 22px;
+  backdrop-filter: blur(20px);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  animation: fadeIn 0.5s ease;
+  position: relative;
+  z-index: 2;
+  box-sizing: border-box;
 }
 
 /* ================= HEADING & TYPOGRAPHY ================= */
@@ -511,7 +525,7 @@ body.bw-mode .home-action-icon img {
   background-image: unset !important;
 }
 
-body.bw-mode .hero {
+body.bw-mode .auth-card {
   background: #111 !important;
   border: 1px solid #444;
   backdrop-filter: none !important;
@@ -695,9 +709,14 @@ body.bw-mode .nav-logout-btn:hover {
   .nav-links {
     justify-content: center;
   }
-  .hero {
-    margin: 18px auto 24px;
+  .hero,
+  .hero-landing,
+  .test-hero,
+  .auth-card {
+    margin: 24px auto 24px;
     width: 94%;
+  }
+  .auth-card {
     padding: 24px 18px;
   }
   .home-actions-grid {

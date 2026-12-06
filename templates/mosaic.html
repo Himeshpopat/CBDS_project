@@ -129,7 +129,7 @@
 <body>
 
     <nav class="main-nav">
-        <a href="{{ url_for('index') }}" class="logo">Color Vision Detector</a>
+        <a href="{{ url_for('index') }}" class="logo">Color Vision Deficiency Detector</a>
         <div class="nav-links">
             <a href="{{ url_for('dashboard') }}">Dashboard</a>
             <a href="{{ url_for('test') }}">Ishihara</a>
@@ -139,7 +139,7 @@
             <a href="{{ url_for('reports') }}">Reports</a>
             {% endif %}
             <a href="{{ url_for('simulation') }}">Simulation</a>
-            <a href="{{ url_for('about') }}">About CVD</a>
+            <a href="{{ url_for('about') }}">About</a>
             <button type="button" class="mode-btn">Dark Mode</button>
             {% if session.get('user_id') %}
             <form method="POST" action="{{ url_for('logout') }}" class="nav-logout-form">
@@ -189,7 +189,7 @@
     </div>
 
     <footer class="footer">
-        © 2026 Color Vision Detector | Academic Project
+        © 2026 Color Vision Deficiency Detector | Academic Project
     </footer>
 
     <script type="application/json" id="mosaic-data">{{ questions_json | safe }}</script>
