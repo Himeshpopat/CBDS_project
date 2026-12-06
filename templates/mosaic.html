@@ -9,8 +9,8 @@
             display: grid;
             grid-template-columns: repeat(6, 1fr);
             gap: 6px;
-            width: 312px;
-            margin: 0 auto 20px;
+            width: min(312px, 100%);
+            margin: 0 auto 14px;
         }
 
         .m-tile {
@@ -40,14 +40,16 @@
 
         .group-row {
             display: flex;
+            flex-wrap: wrap;
             gap: 10px;
             justify-content: center;
-            margin: 0 auto 14px;
+            margin: 0 auto 12px;
         }
 
         .group-btn {
             display: flex;
             align-items: center;
+            justify-content: center;
             gap: 8px;
             background: rgba(255,255,255,0.08);
             border: 1.5px solid rgba(255,255,255,0.25);
@@ -58,7 +60,7 @@
             border-radius: 10px;
             cursor: pointer;
             transition: all 0.2s;
-            min-width: 120px;
+            min-width: 118px;
         }
 
         .group-btn .swatch {
@@ -68,7 +70,7 @@
             flex-shrink: 0;
         }
 
-        .group-btn:hover  { background: rgba(255,255,255,0.16); transform: translateY(-2px); }
+        .group-btn:hover  { background: rgba(255,255,255,0.16); transform: translateY(-2px); box-shadow: none; }
         .group-btn:active { transform: translateY(0); }
         .group-btn.active-group { background: rgba(255,255,255,0.22); border-color: white; }
 
@@ -90,7 +92,7 @@
             transition: all 0.2s;
         }
 
-        .action-btn:hover  { background: rgba(79,172,254,0.3); transform: translateY(-2px); }
+        .action-btn:hover  { background: rgba(79,172,254,0.3); transform: translateY(-2px); box-shadow: none; }
         .action-btn:active { transform: translateY(0); }
 
         .next-btn {
@@ -105,8 +107,8 @@
             border-radius: 20px;
             padding: 6px 16px;
             font-size: 13px;
-            opacity: 0.85;
-            margin-bottom: 14px;
+            opacity: 0.9;
+            margin-bottom: 10px;
         }
 
         .g-count {
@@ -116,13 +118,18 @@
             font-size: 11px;
             font-weight: 700;
         }
+
+        @media (max-width: 480px) {
+            #mosaicBoard { max-width: 264px; gap: 4px; }
+            .m-tile { width: 40px; height: 40px; }
+        }
     </style>
 </head>
 
 <body>
 
     <nav class="main-nav">
-        <div class="logo">Color Vision Detector</div>
+        <a href="{{ url_for('index') }}" class="logo">Color Vision Detector</a>
         <div class="nav-links">
             <a href="{{ url_for('dashboard') }}">Dashboard</a>
             <a href="{{ url_for('test') }}">Ishihara</a>
@@ -147,7 +154,7 @@
 
     <section class="hero ishihara-page">
         <h1>Mosaic Test</h1>
-        <p id="questionCount">Round 1 of {{ total_questions }}</p>
+        <p id="questionCount" style="margin-bottom: 12px;">Round 1 of {{ total_questions }}</p>
 
         <div class="progress-container">
             <div id="progressBar" class="progress-bar"></div>

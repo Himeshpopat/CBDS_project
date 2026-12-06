@@ -10,28 +10,28 @@
 
     <style>
         .dashboard-title {
-            margin-bottom: 20px;
+            margin-bottom: 12px;
         }
 
         .dashboard-grid {
             display: grid;
             grid-template-columns: repeat(2, 1fr);
-            gap: 40px;
-            margin-top: 50px;
+            gap: 24px;
+            margin-top: 28px;
         }
 
         .card {
-            padding: 60px;
-            border-radius: 25px;
+            padding: 34px 28px;
+            border-radius: 22px;
             background: rgba(255, 255, 255, 0.07);
             backdrop-filter: blur(25px);
             cursor: pointer;
-            font-size: 22px;
+            font-size: 20px;
             font-weight: bold;
             position: relative;
             overflow: hidden;
-            transition: all 0.5s ease;
-            animation: cardEntry 1s ease forwards;
+            transition: all 0.35s ease;
+            animation: cardEntry 0.7s ease forwards;
             opacity: 0;
             transform-style: preserve-3d;
             text-align: center;
@@ -39,10 +39,9 @@
 
         @keyframes cardEntry {
             from {
-                transform: translateY(60px) rotateX(20deg);
+                transform: translateY(28px) rotateX(12deg);
                 opacity: 0;
             }
-
             to {
                 transform: translateY(0) rotateX(0deg);
                 opacity: 1;
@@ -50,26 +49,22 @@
         }
 
         .card:hover {
-            transform: translateY(-12px) scale(1.07) rotateX(5deg);
-            box-shadow: 0 35px 80px rgba(0, 0, 0, 0.7);
+            transform: translateY(-8px) scale(1.03);
+            box-shadow: 0 24px 54px rgba(0, 0, 0, 0.6);
         }
 
         .card::before {
             content: "";
             position: absolute;
             inset: -3px;
-            border-radius: 30px;
-            background: linear-gradient(45deg,
-                    #00f2fe,
-                    #4facfe,
-                    #6a11cb,
-                    #00f2fe);
+            border-radius: 26px;
+            background: linear-gradient(45deg, #00f2fe, #4facfe, #6a11cb, #00f2fe);
             background-size: 300% 300%;
             animation: borderMove 6s linear infinite;
             z-index: -1;
-            filter: blur(25px);
+            filter: blur(22px);
             opacity: 0;
-            transition: 0.5s;
+            transition: 0.4s;
         }
 
         .card:hover::before {
@@ -77,13 +72,8 @@
         }
 
         @keyframes borderMove {
-            0% {
-                background-position: 0% 50%;
-            }
-
-            100% {
-                background-position: 100% 50%;
-            }
+            0% { background-position: 0% 50%; }
+            100% { background-position: 100% 50%; }
         }
 
         .card::after {
@@ -93,11 +83,8 @@
             left: -120%;
             width: 120%;
             height: 100%;
-            background: linear-gradient(120deg,
-                    transparent,
-                    rgba(255, 255, 255, 0.3),
-                    transparent);
-            transition: 0.8s;
+            background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.25), transparent);
+            transition: 0.7s;
         }
 
         .card:hover::after {
@@ -105,34 +92,30 @@
         }
 
         .icon {
-            font-size: 55px;
-            margin-bottom: 25px;
+            font-size: 46px;
+            margin-bottom: 14px;
             animation: floatIcon 3s ease-in-out infinite;
         }
 
         @keyframes floatIcon {
-            0% {
-                transform: translateY(0);
-            }
-
-            50% {
-                transform: translateY(-8px);
-            }
-
-            100% {
-                transform: translateY(0);
-            }
+            0% { transform: translateY(0); }
+            50% { transform: translateY(-6px); }
+            100% { transform: translateY(0); }
         }
 
-        @media(max-width: 900px) {
+        @media(max-width: 768px) {
             .dashboard-grid {
                 grid-template-columns: 1fr;
+                gap: 16px;
+            }
+            .card {
+                padding: 26px 20px;
             }
         }
 
         .gif {
-            width: 80px;
-            height: 80px;
+            width: 64px;
+            height: 64px;
         }
     </style>
 </head>
@@ -140,7 +123,7 @@
 <body>
 
     <nav class="main-nav">
-        <div class="logo">Color Vision Detector</div>
+        <a href="{{ url_for('index') }}" class="logo">Color Vision Detector</a>
 
         <div class="nav-links">
             <a href="{{ url_for('dashboard') }}">Dashboard</a>
@@ -150,7 +133,6 @@
             {% if session.get('user_id') %}
                 <a href="{{ url_for('reports') }}">Reports</a>
             {% endif %}
-
             <a href="{{ url_for('simulation') }}">Simulation</a>
             <a href="{{ url_for('about') }}">About CVD</a>
             <button type="button" class="mode-btn">Dark Mode</button>
@@ -167,13 +149,13 @@
     </nav>
 
     <section class="hero">
-        <div class="status-header" style="margin-bottom: 40px;">
+        <div class="status-header" style="margin-bottom: 24px;">
             {% if session.get('user_id') %}
                 <h1 class="dashboard-title">Welcome, {{ session['user_name'] }}</h1>
-                <p>Your recent test activity:</p>
+                <p style="margin-bottom: 16px;">Your recent test activity:</p>
 
                 {% if user_history %}
-                <div style="background: rgba(255,255,255,0.05); border-radius: 15px; padding: 20px; border: 1px solid rgba(255,255,255,0.1);">
+                <div class="table-scroll" style="background: rgba(255,255,255,0.05); border-radius: 15px; padding: 16px 20px; border: 1px solid rgba(255,255,255,0.1);">
                     <table style="width: 100%; text-align: left; border-collapse: collapse;">
                         <tr style="border-bottom: 1px solid rgba(255,255,255,0.2); color: #ffc83c;">
                             <th style="padding: 10px;">Date</th>
@@ -189,18 +171,21 @@
                         {% endfor %}
                     </table>
                 </div>
+                <div style="margin-top: 16px;">
+                    <button type="button" data-href="{{ url_for('reports') }}" style="padding: 10px 24px; font-size: 14px;">View Full Reports &amp; PDFs →</button>
+                </div>
                 {% else %}
-                    <p style="color: #ffc83c;">No previous history found. Start your first test below!</p>
+                    <p style="color: #ffc83c; margin-bottom: 8px;">No previous history found. Start your first test below!</p>
                 {% endif %}
 
             {% else %}
                 <h1 class="dashboard-title">Global Statistics</h1>
-                <p style="font-size: 18px; margin-bottom: 25px;">Statistics from <strong>{{ global_stats.total }}</strong> tests taken globally</p>
+                <p style="font-size: 16px; margin-bottom: 18px;">Statistics from <strong>{{ global_stats.total }}</strong> tests taken globally</p>
 
-                <div style="background: rgba(255, 255, 255, 0.05); border-radius: 24px; padding: 30px; max-width: 900px;
-                        margin: 0 auto 40px auto; border: 1px solid rgba(255, 255, 255, 0.15); box-shadow: 0 15px 35px rgba(0,0,0,0.3);
+                <div style="background: rgba(255, 255, 255, 0.05); border-radius: 20px; padding: 20px; max-width: 780px;
+                        margin: 0 auto 24px auto; border: 1px solid rgba(255, 255, 255, 0.15); box-shadow: 0 12px 28px rgba(0,0,0,0.28);
                         backdrop-filter: blur(10px);">
-                    <div style="position: relative; min-height: 600px; width: 100%;">
+                    <div style="position: relative; height: 320px; width: 100%;">
                         <canvas id="globalStatsChart"></canvas>
                     </div>
                 </div>
@@ -209,22 +194,22 @@
         </div>
 
         <div class="dashboard-grid">
-            <div class="card" data-href="{{ url_for('test') }}" style="animation-delay: 0.1s;">
+            <div class="card" data-href="{{ url_for('test') }}" style="animation-delay: 0.05s;">
                 <div class="icon">🎨</div>
                 Ishihara Test
             </div>
 
-            <div class="card" data-href="{{ url_for('d15') }}" style="animation-delay: 0.2s;">
-                <div class="icon"><img src="{{ url_for('static', filename='images/wheel.png') }}" class="gif"></div>
+            <div class="card" data-href="{{ url_for('d15') }}" style="animation-delay: 0.1s;">
+                <div class="icon"><img src="{{ url_for('static', filename='images/wheel.png') }}" class="gif" alt="D-15"></div>
                 D-15 Test
             </div>
 
-            <div class="card" data-href="{{ url_for('mosaic') }}" style="animation-delay: 0.2s;">
-                <div class="icon"><img src="{{ url_for('static', filename='images/color-box.png') }}" class="gif"></div>
+            <div class="card" data-href="{{ url_for('mosaic') }}" style="animation-delay: 0.15s;">
+                <div class="icon"><img src="{{ url_for('static', filename='images/color-box.png') }}" class="gif" alt="Mosaic"></div>
                 Mosaic Test
             </div>
 
-            <div class="card" data-href="{{ url_for('simulation') }}" style="animation-delay: 0.4s;">
+            <div class="card" data-href="{{ url_for('simulation') }}" style="animation-delay: 0.2s;">
                 <div class="icon">👁️</div>
                 Simulation
             </div>

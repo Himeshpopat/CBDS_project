@@ -1,112 +1,139 @@
-/* Copied from original style.css to static folder for Flask */
-
 /* ================= GLOBAL ================= */
+
+html {
+  scroll-behavior: auto !important;
+  overflow-anchor: none !important;
+}
 
 body {
   margin: 0;
-  font-family: 'Segoe UI', sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
   color: white;
   text-align: center;
   overflow-x: hidden;
   background: linear-gradient(-45deg, #0f2027, #203a43, #2c5364, #1c1c3c);
   background-size: 400% 400%;
-  animation: gradientMove 12s ease infinite;
+  animation: gradientMove 12s ease infinite, pageFade 0.45s ease;
 }
 
-html {
-  scroll-behavior: smooth;
+@keyframes pageFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes gradientMove {
-  0% {
-    background-position: 0% 50%;
-  }
-
-  50% {
-    background-position: 100% 50%;
-  }
-
-  100% {
-    background-position: 0% 50%;
-  }
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
 }
 
 body::before,
 body::after {
   content: "";
-  position: absolute;
-  width: 500px;
-  height: 500px;
+  position: fixed;
+  width: 460px;
+  height: 460px;
   border-radius: 50%;
   filter: blur(120px);
   z-index: 0;
+  pointer-events: none;
 }
 
 body::before {
-  background: rgba(255, 81, 47, 0.3);
+  background: rgba(255, 81, 47, 0.28);
   top: -150px;
   left: -150px;
   animation: float1 8s infinite alternate ease-in-out;
 }
 
 body::after {
-  background: rgba(106, 17, 203, 0.3);
+  background: rgba(106, 17, 203, 0.28);
   bottom: -150px;
   right: -150px;
   animation: float2 10s infinite alternate ease-in-out;
 }
 
 @keyframes float1 {
-  from {
-    transform: translate(0, 0);
-  }
-
-  to {
-    transform: translate(60px, 60px);
-  }
+  from { transform: translate(0, 0); }
+  to { transform: translate(60px, 60px); }
 }
 
 @keyframes float2 {
-  from {
-    transform: translate(0, 0);
-  }
-
-  to {
-    transform: translate(-60px, -60px);
-  }
+  from { transform: translate(0, 0); }
+  to { transform: translate(-60px, -60px); }
 }
 
 /* ================= NAVBAR ================= */
 
-nav {
-  padding: 25px;
-  font-size: 24px;
-  font-weight: bold;
-  letter-spacing: 2px;
-  text-transform: uppercase;
+.main-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 16px 40px;
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(15px);
   position: relative;
   z-index: 2;
 }
 
-.test-content {
+.main-nav .logo {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: white;
+  text-decoration: none;
+}
+
+.nav-links {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 25px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 18px;
 }
 
-/* ================= GLASS CARD ================= */
-
-/* Find this in style.css and change smooth to auto */
-html {
-  scroll-behavior: auto !important;
+.nav-links a {
+  text-decoration: none;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 14px;
+  font-weight: 500;
+  transition: color 0.25s;
 }
 
-/* Update your fadeIn animation to be more stable */
+.nav-links a:hover {
+  color: #4facfe;
+}
+
+.mode-btn {
+  padding: 6px 14px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(45deg, #444, #222);
+  color: white;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+}
+
+.mode-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+/* ================= GLASS CONTAINER ================= */
+
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(10px); /* Reduced from 60px to prevent "jumping" */
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
@@ -114,139 +141,110 @@ html {
   }
 }
 
-/* Specific fix for Ishihara jumping */
 .ishihara-page {
-    opacity: 0;
-    /* Use a smaller movement (20px) to prevent triggering browser scroll-anchoring */
-    animation: ishiharaRise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards !important;
+  opacity: 0;
+  animation: ishiharaRise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards !important;
 }
 
 @keyframes ishiharaRise {
-    from {
-        opacity: 0;
-        transform: translateY(20px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-/* Force the HTML to stay still */
-html {
-    scroll-behavior: auto !important;
-    overflow-anchor: none !important; /* This stops the browser from "anchoring" to the input */
-}
-
-/* Ensure the hover effect from your original CSS still works */
-.ishihara-page:hover {
-    transform: translateY(-8px) scale(1.02) !important;
-}
-
-.hero {
-  margin: 140px auto;
-  width: 60%;
-  padding: 60px;
-  border-radius: 25px;
-  backdrop-filter: blur(20px);
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-  animation: fadeIn 1.5s ease;
-  position: relative;
-  z-index: 2;
-  transition: transform 0.4s ease, box-shadow 0.4s ease;
-}
-
-.hero:hover {
-  transform: translateY(-8px) scale(1.02);
-  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.7);
-}
-
-@keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(60px);
+    transform: translateY(16px);
   }
-
   to {
     opacity: 1;
     transform: translateY(0);
   }
 }
 
-/* ================= HEADING ================= */
+.hero {
+  margin: 28px auto 36px;
+  width: min(90%, 1000px);
+  padding: 36px 40px;
+  border-radius: 24px;
+  backdrop-filter: blur(20px);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  animation: fadeIn 0.7s ease;
+  position: relative;
+  z-index: 2;
+  box-sizing: border-box;
+}
+
+/* ================= HEADING & TYPOGRAPHY ================= */
 
 h1 {
-  font-size: 60px;
+  font-size: clamp(1.75rem, 3.4vw, 2.75rem);
   font-weight: 900;
-  letter-spacing: 2px;
+  letter-spacing: 1.5px;
   color: #ffc83c;
   text-transform: uppercase;
-  margin-bottom: 20px;
+  margin-top: 0;
+  margin-bottom: 14px;
   animation: goldShine 3s ease-in-out infinite alternate;
   text-shadow:
     0 4px 15px rgba(0, 0, 0, 0.6),
-    0 0 25px rgba(255, 200, 60, 0.7);
+    0 0 22px rgba(255, 200, 60, 0.65);
 }
 
 @keyframes goldShine {
   from {
     text-shadow:
       0 4px 15px rgba(0, 0, 0, 0.6),
-      0 0 15px rgba(255, 200, 60, 0.6);
+      0 0 14px rgba(255, 200, 60, 0.55);
   }
-
   to {
     text-shadow:
       0 4px 20px rgba(0, 0, 0, 0.7),
-      0 0 40px rgba(255, 200, 60, 1);
+      0 0 34px rgba(255, 200, 60, 0.95);
   }
 }
 
 h1::after {
   content: "";
   display: block;
-  width: 120px;
+  width: 96px;
   height: 4px;
-  margin: 15px auto 0;
+  margin: 12px auto 0;
+  border-radius: 2px;
   background: linear-gradient(90deg, #ff512f, #dd2476);
-  animation: expandLine 2s ease forwards;
+  animation: expandLine 1.2s ease forwards;
 }
 
 @keyframes expandLine {
-  from {
-    width: 0;
-  }
-
-  to {
-    width: 120px;
-  }
+  from { width: 0; }
+  to { width: 96px; }
 }
 
 p {
-  font-size: 20px;
-  margin-bottom: 40px;
+  font-size: 16px;
+  line-height: 1.55;
+  margin-bottom: 24px;
   color: #ddd;
-  letter-spacing: 1px;
+  letter-spacing: 0.3px;
 }
 
+/* ================= BUTTONS & INPUTS ================= */
+
 button {
-  padding: 16px 45px;
+  padding: 13px 34px;
   background: linear-gradient(45deg, #ff512f, #dd2476);
   color: white;
   border: none;
   border-radius: 50px;
-  font-size: 18px;
+  font-family: inherit;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.4s ease;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
   position: relative;
   overflow: hidden;
 }
 
 button:hover {
-  transform: scale(1.12);
-  box-shadow: 0 20px 40px rgba(255, 80, 100, 0.6);
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 12px 28px rgba(255, 80, 100, 0.45);
 }
 
 button::before {
@@ -256,11 +254,13 @@ button::before {
   left: -120%;
   width: 120%;
   height: 100%;
-  background: linear-gradient(120deg,
-      transparent,
-      rgba(255, 255, 255, 0.4),
-      transparent);
-  transition: 0.6s;
+  background: linear-gradient(
+    120deg,
+    transparent,
+    rgba(255, 255, 255, 0.35),
+    transparent
+  );
+  transition: 0.55s;
 }
 
 button:hover::before {
@@ -268,15 +268,135 @@ button:hover::before {
 }
 
 input {
-  padding: 15px;
-  width: 250px;
+  padding: 13px 16px;
+  width: 260px;
+  max-width: 100%;
   border-radius: 30px;
   border: none;
   outline: none;
   text-align: center;
+  font-family: inherit;
   font-size: 16px;
-  margin-top: 15px;
+  margin-top: 8px;
+  box-sizing: border-box;
 }
+
+/* ================= HOME ACTION GRID ================= */
+
+.home-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin: 24px auto 8px;
+  max-width: 760px;
+}
+
+.home-action-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 22px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  text-align: left;
+  cursor: pointer;
+  color: white;
+  font-family: inherit;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+}
+
+.home-action-card:hover {
+  transform: translateY(-4px);
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(79, 172, 254, 0.6);
+  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.4);
+}
+
+.home-action-card::before {
+  display: none;
+}
+
+.home-action-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(255, 81, 47, 0.24), rgba(221, 36, 118, 0.24));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.home-action-icon img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.home-action-text strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 700;
+  margin-bottom: 4px;
+  color: #fff;
+}
+
+.home-action-text span {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.72);
+  line-height: 1.4;
+}
+
+/* ================= TEST CONTENT & PROGRESS BAR ================= */
+
+.test-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.test-content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 50%;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.progress-container {
+  width: min(100%, 420px);
+  height: 8px;
+  margin: 0 auto 22px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress-bar {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #ff512f, #ffc83c);
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.input-hint {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.65);
+  margin: -6px 0 0;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+/* ================= BACKGROUND BUBBLES & FOOTER ================= */
 
 .bubbles {
   position: fixed;
@@ -286,6 +406,7 @@ input {
   left: 0;
   z-index: 0;
   overflow: hidden;
+  pointer-events: none;
 }
 
 .bubbles span {
@@ -300,132 +421,45 @@ input {
   box-shadow: 0 0 20px rgba(255, 255, 255, 0.15);
 }
 
-.bubbles span:nth-child(1) {
-  left: 10%;
-  animation-duration: 12s;
-}
-
-.bubbles span:nth-child(2) {
-  left: 25%;
-  animation-duration: 18s;
-  width: 40px;
-  height: 40px;
-}
-
-.bubbles span:nth-child(3) {
-  left: 40%;
-  animation-duration: 14s;
-}
-
-.bubbles span:nth-child(4) {
-  left: 55%;
-  animation-duration: 20s;
-  width: 80px;
-  height: 80px;
-}
-
-.bubbles span:nth-child(5) {
-  left: 70%;
-  animation-duration: 16s;
-}
-
-.bubbles span:nth-child(6) {
-  left: 85%;
-  animation-duration: 22s;
-  width: 50px;
-  height: 50px;
-}
+.bubbles span:nth-child(1) { left: 10%; animation-duration: 12s; }
+.bubbles span:nth-child(2) { left: 25%; animation-duration: 18s; width: 40px; height: 40px; }
+.bubbles span:nth-child(3) { left: 40%; animation-duration: 14s; }
+.bubbles span:nth-child(4) { left: 55%; animation-duration: 20s; width: 80px; height: 80px; }
+.bubbles span:nth-child(5) { left: 70%; animation-duration: 16s; }
+.bubbles span:nth-child(6) { left: 85%; animation-duration: 22s; width: 50px; height: 50px; }
 
 @keyframes rise {
-  0% {
-    transform: translateY(0);
-    opacity: 0;
-  }
-
-  20% {
-    opacity: 1;
-  }
-
-  100% {
-    transform: translateY(-1200px);
-    opacity: 0;
-  }
-}
-
-.main-nav {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 20px 50px;
-  background: rgba(255, 255, 255, 0.05);
-  backdrop-filter: blur(15px);
-}
-
-.nav-links a {
-  margin-left: 20px;
-  text-decoration: none;
-  color: white;
-  font-size: 14px;
-  transition: 0.3s;
-}
-
-.nav-links a:hover {
-  color: #4facfe;
-}
-
-body {
-  animation: pageFade 0.6s ease;
-}
-
-@keyframes pageFade {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
+  0% { transform: translateY(0); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(-1200px); opacity: 0; }
 }
 
 .disclaimer {
-  margin-top: 25px;
+  margin: 18px auto 10px;
   font-size: 13px;
-  opacity: 0.7;
-  max-width: 600px;
-  margin-left: auto;
-  margin-right: auto;
+  opacity: 0.75;
+  max-width: 640px;
 }
 
 .footer {
-  margin-top: 60px;
-  padding: 20px;
+  margin-top: auto;
+  padding: 16px 20px;
   font-size: 12px;
-  opacity: 0.7;
+  opacity: 0.72;
+  position: relative;
+  z-index: 2;
 }
 
-.mode-btn {
-  margin-left: 15px;
-  padding: 6px 15px;
-  border-radius: 20px;
-  border: none;
-  background: linear-gradient(45deg, #444, #222);
-  color: white;
-  cursor: pointer;
-  font-size: 12px;
-}
+/* ================= B/W ACCESSIBILITY MODE ================= */
 
-/* --- REPLACE THIS SECTION IN style.css --- */
-
-/* 1. Remove the filter from the body so it doesn't force images to gray */
 body.bw-mode {
   background: #000 !important;
   color: #fff !important;
 }
 
-/* 2. Apply grayscale only to UI elements, NOT the test content */
-body.bw-mode nav, 
-body.bw-mode .hero h1, 
-body.bw-mode .hero p, 
+body.bw-mode nav,
+body.bw-mode .hero h1,
+body.bw-mode .hero p,
 body.bw-mode .bubbles,
 body.bw-mode .footer,
 body.bw-mode .progress-container,
@@ -433,217 +467,209 @@ body.bw-mode .mode-btn {
   filter: grayscale(100%);
 }
 
-/* 3. This is the "Shield" that keeps your images colorful */
+/* Shield color test media from grayscale */
 body.bw-mode #plateImage,
 body.bw-mode .test-content img,
 body.bw-mode .disc,
-body.bw-mode .anchor-disc {
+body.bw-mode .anchor-disc,
+body.bw-mode .m-tile,
+body.bw-mode .swatch,
+body.bw-mode .home-action-icon img {
   filter: none !important;
   -webkit-filter: none !important;
-  background-image: unset !important; /* Prevents the 'background-image: none' rule from hiding them */
+  background-image: unset !important;
 }
 
-/* 4. Fix the hero box transparency for B/W mode */
 body.bw-mode .hero {
   background: #111 !important;
   border: 1px solid #444;
   backdrop-filter: none !important;
 }
 
-/* 5. Turn buttons dark and remove colorful gradients */
 body.bw-mode button {
   background: #222 !important;
   color: #fff !important;
   border: 1px solid #444 !important;
-  background-image: none !important; /* Removes the orange/pink gradient */
+  background-image: none !important;
   box-shadow: none !important;
   position: relative;
-  overflow: hidden; /* This "clips" the flash so it stays inside the button */
-  transition: all 0.3s ease;
+  overflow: hidden;
 }
 
-/* 6. The "Flash" Layer (The white shine) */
 body.bw-mode button::before {
   content: "";
   position: absolute;
   top: 0;
-  left: -150%; /* Start the shine off-screen to the left */
+  left: -150%;
   width: 100%;
   height: 100%;
   background: linear-gradient(
     120deg,
     transparent,
-    rgba(255, 255, 255, 0.4), /* The white flash color */
+    rgba(255, 255, 255, 0.35),
     transparent
   );
-  transition: all 0.6s ease;
+  transition: all 0.55s ease;
 }
 
-/* 7. Hover Effects: Darken background and trigger the flash */
 body.bw-mode button:hover {
   background: #333 !important;
-  transform: scale(1.05);
-  box-shadow: 0 0 15px rgba(255, 255, 255, 0.1) !important;
+  transform: translateY(-2px);
+  box-shadow: 0 0 15px rgba(255, 255, 255, 0.12) !important;
 }
 
 body.bw-mode button:hover::before {
-  left: 150%; /* Move the shine all the way to the right */
+  left: 150%;
 }
 
-/* --- DASHBOARD CARDS B/W MODE FLASH --- */
-
-/* 1. Reset cards: Dark background, remove colorful animated borders */
+body.bw-mode .home-action-card,
 body.bw-mode .card {
-    background: #111 !important;
-    border: 1px solid #444 !important;
-    background-image: none !important;
-    box-shadow: none !important;
-    position: relative;
-    overflow: hidden; /* Clips the flash inside the card */
-    transition: transform 0.4s ease, box-shadow 0.4s ease;
+  background: #111 !important;
+  border: 1px solid #444 !important;
+  background-image: none !important;
+  box-shadow: none !important;
 }
 
-/* 2. Hide the colorful glowing border pseudo-element in B/W mode */
 body.bw-mode .card::before {
-    display: none !important;
+  display: none !important;
 }
 
-/* 3. Create the White Flash layer */
-body.bw-mode .card::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: -150%; /* Start off-screen */
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(
-        120deg,
-        transparent,
-        rgba(255, 255, 255, 0.3), /* The white flash */
-        transparent
-    );
-    transition: all 0.7s ease;
-    z-index: 1; /* Ensure it appears above the dark background */
+body.bw-mode .card:hover,
+body.bw-mode .home-action-card:hover {
+  background: #1a1a1a !important;
+  box-shadow: 0 16px 32px rgba(255, 255, 255, 0.08) !important;
 }
 
-/* 4. Hover Trigger: Darken and Slide the Flash */
-body.bw-mode .card:hover {
-    background: #1a1a1a !important;
-    transform: translateY(-12px) scale(1.05) !important;
-    box-shadow: 0 20px 40px rgba(255, 255, 255, 0.1) !important;
-}
+/* ================= LOGOUT FORM, FLASH & PRIVACY CONTROLS ================= */
 
-body.bw-mode .card:hover::after {
-    left: 150%; /* Move flash across the card */
-}
-
-/* Logout POST button styled like nav link */
 .nav-logout-form {
-    display: inline;
-    margin: 0;
-    padding: 0;
+  display: inline;
+  margin: 0;
+  padding: 0;
 }
 
 .nav-logout-btn {
-    margin-left: 20px;
-    padding: 0;
-    background: none !important;
-    background-image: none !important;
-    border: none !important;
-    border-radius: 0;
-    color: white;
-    font-family: inherit;
-    font-size: 14px;
-    font-weight: normal;
-    cursor: pointer;
-    box-shadow: none !important;
-    transition: 0.3s;
+  margin-left: 0;
+  padding: 0;
+  background: none !important;
+  background-image: none !important;
+  border: none !important;
+  border-radius: 0;
+  color: rgba(255, 255, 255, 0.9);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: color 0.25s;
 }
 
 .nav-logout-btn::before {
-    display: none !important;
+  display: none !important;
 }
 
 .nav-logout-btn:hover {
-    color: #4facfe !important;
-    transform: none !important;
-    box-shadow: none !important;
+  color: #4facfe !important;
+  transform: none !important;
+  box-shadow: none !important;
 }
 
 body.bw-mode .nav-logout-btn {
-    background: none !important;
-    background-image: none !important;
-    border: none !important;
-    color: white !important;
-    box-shadow: none !important;
+  background: none !important;
+  background-image: none !important;
+  border: none !important;
+  color: white !important;
+  box-shadow: none !important;
 }
 
 body.bw-mode .nav-logout-btn:hover {
-    background: none !important;
-    color: #4facfe !important;
-    transform: none !important;
-    box-shadow: none !important;
+  background: none !important;
+  color: #4facfe !important;
+  transform: none !important;
+  box-shadow: none !important;
 }
 
 .flash-banner {
-    margin: 12px auto 20px;
-    padding: 12px 18px;
-    max-width: 640px;
-    border-radius: 12px;
-    font-size: 14px;
-    background: rgba(255, 200, 60, 0.14);
-    border: 1px solid rgba(255, 200, 60, 0.45);
-    color: #ffc83c;
+  margin: 0 auto 18px;
+  padding: 11px 18px;
+  max-width: 640px;
+  border-radius: 12px;
+  font-size: 14px;
+  background: rgba(255, 200, 60, 0.14);
+  border: 1px solid rgba(255, 200, 60, 0.45);
+  color: #ffc83c;
 }
 
 .flash-banner.flash-error {
-    background: rgba(255, 81, 47, 0.15);
-    border-color: rgba(255, 81, 47, 0.5);
-    color: #ff8a80;
+  background: rgba(255, 81, 47, 0.15);
+  border-color: rgba(255, 81, 47, 0.5);
+  color: #ff8a80;
 }
 
 .privacy-note {
-    margin-top: 16px;
-    font-size: 12px;
-    color: rgba(255, 255, 255, 0.72);
-    line-height: 1.5;
+  margin: 18px auto 0;
+  max-width: 640px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.68);
+  line-height: 1.5;
 }
 
 .danger-zone {
-    max-width: 900px;
-    margin: 40px auto 0;
-    padding: 24px;
-    border-radius: 16px;
-    background: rgba(198, 40, 40, 0.12);
-    border: 1px solid rgba(255, 138, 128, 0.35);
-    text-align: left;
+  max-width: 960px;
+  margin: 32px auto 0;
+  padding: 22px 24px;
+  border-radius: 16px;
+  background: rgba(198, 40, 40, 0.12);
+  border: 1px solid rgba(255, 138, 128, 0.35);
+  text-align: left;
 }
 
 .danger-zone h3 {
-    margin-top: 0;
-    color: #ff8a80;
+  margin-top: 0;
+  margin-bottom: 8px;
+  color: #ff8a80;
 }
 
 .btn-danger-sm {
-    padding: 6px 14px;
-    font-size: 12px;
-    border-radius: 20px;
-    background: linear-gradient(45deg, #c62828, #e53935);
+  padding: 7px 14px;
+  font-size: 12px;
+  border-radius: 20px;
+  background: linear-gradient(45deg, #c62828, #e53935);
 }
 
 .inline-confirm-form {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    flex-wrap: wrap;
-    margin-top: 8px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
 }
 
 .inline-confirm-form input[type="password"] {
-    width: 190px;
-    padding: 8px 12px;
-    margin-top: 0;
-    font-size: 13px;
-    border-radius: 10px;
-    text-align: left;
+  width: 185px;
+  padding: 8px 12px;
+  margin-top: 0;
+  font-size: 13px;
+  border-radius: 10px;
+  text-align: left;
+}
+
+/* ================= RESPONSIVE ================= */
+
+@media (max-width: 768px) {
+  .main-nav {
+    padding: 14px 18px;
+    justify-content: center;
+  }
+  .nav-links {
+    justify-content: center;
+  }
+  .hero {
+    margin: 18px auto 24px;
+    width: 94%;
+    padding: 24px 18px;
+  }
+  .home-actions-grid {
+    grid-template-columns: 1fr;
+  }
 }

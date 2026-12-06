@@ -10,69 +10,82 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 30px;
+            gap: 20px;
         }
 
         .upload-box {
             border: 2px dashed rgba(255, 255, 255, 0.4);
-            padding: 50px;
-            border-radius: 20px;
+            padding: 28px 24px;
+            border-radius: 18px;
             cursor: pointer;
-            transition: 0.4s;
-            width: 60%;
+            transition: 0.3s;
+            width: min(100%, 520px);
             text-align: center;
-            font-size: 18px;
+            font-size: 16px;
+            box-sizing: border-box;
         }
 
         .upload-box:hover {
             background: rgba(255, 255, 255, 0.08);
-            transform: scale(1.02);
+            border-color: rgba(79, 172, 254, 0.7);
         }
 
         .controls {
             display: flex;
-            gap: 20px;
+            gap: 14px;
             align-items: center;
             justify-content: center;
             flex-wrap: wrap;
         }
 
         select {
-            padding: 12px 25px;
+            padding: 11px 22px;
             border-radius: 30px;
             border: none;
-            font-size: 16px;
+            font-size: 15px;
+            font-family: inherit;
         }
 
         .image-grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 40px;
-            margin-top: 40px;
-            width: 90%;
+            gap: 24px;
+            margin-top: 8px;
+            width: 100%;
         }
 
         .image-box {
             background: rgba(255, 255, 255, 0.07);
             backdrop-filter: blur(15px);
-            padding: 20px;
-            border-radius: 20px;
+            padding: 18px;
+            border-radius: 18px;
             text-align: center;
+            min-height: 180px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
         }
 
         .image-box h3 {
-            margin-bottom: 15px;
-            font-size: 18px;
-            letter-spacing: 1px;
+            margin: 0 0 12px;
+            font-size: 16px;
+            letter-spacing: 0.8px;
         }
 
         .image-box img {
             max-width: 100%;
-            border-radius: 15px;
-            transition: 0.4s ease;
+            max-height: 360px;
+            border-radius: 12px;
+            transition: 0.3s ease;
         }
 
-        @media(max-width: 900px) {
+        #originalImage:not([src]),
+        #simulatedImage:not([src]) {
+            display: none;
+        }
+
+        @media(max-width: 768px) {
             .image-grid {
                 grid-template-columns: 1fr;
             }
@@ -83,7 +96,7 @@
 <body>
 
     <nav class="main-nav">
-        <div class="logo">Color Vision Detector</div>
+        <a href="{{ url_for('index') }}" class="logo">Color Vision Detector</a>
 
         <div class="nav-links">
             <a href="{{ url_for('dashboard') }}">Dashboard</a>
@@ -111,7 +124,7 @@
         <h1>Color Vision Deficiency Simulation</h1>
 
         <label class="upload-box">
-            Click to Upload Image
+            Click to Upload Image (processed locally in your browser)
             <input type="file" id="imageUpload" accept="image/*" hidden>
         </label>
         <div id="simUploadError" style="color:#ff8a80; font-size:14px; display:none;"></div>
@@ -130,15 +143,15 @@
         <div class="image-grid">
             <div class="image-box">
                 <h3>Original</h3>
-                <img id="originalImage">
+                <img id="originalImage" alt="Original uploaded preview">
             </div>
 
             <div class="image-box">
                 <h3>Simulated</h3>
-                <img id="simulatedImage">
+                <img id="simulatedImage" alt="Simulated CVD preview">
             </div>
         </div>
-        <p class="disclaimer">
+        <p class="disclaimer" style="margin-bottom: 0;">
             Simulation results are approximate and for educational demonstration only.
         </p>
     </section>

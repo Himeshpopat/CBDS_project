@@ -9,32 +9,34 @@
         .stats-grid {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
-            gap: 20px;
-            margin: 30px 0;
+            gap: 16px;
+            margin: 22px 0;
         }
 
         .stat-card {
             background: rgba(255, 255, 255, 0.08);
             backdrop-filter: blur(15px);
-            padding: 25px;
-            border-radius: 20px;
+            padding: 20px 16px;
+            border-radius: 18px;
             text-align: center;
         }
 
         .stat-card h2 {
             margin: 0;
-            font-size: 2em;
+            font-size: 1.9em;
+            color: #ffc83c;
         }
 
         .stat-card p {
-            margin: 8px 0 0;
+            margin: 6px 0 0;
+            font-size: 14px;
             opacity: 0.9;
         }
 
         .reports-table-container {
-            width: 95%;
+            width: 100%;
             max-width: 960px;
-            margin: 30px auto;
+            margin: 24px auto;
             overflow-x: auto;
         }
 
@@ -49,9 +51,10 @@
 
         .reports-table th,
         .reports-table td {
-            padding: 14px 18px;
+            padding: 13px 16px;
             text-align: left;
             border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            font-size: 14px;
         }
 
         .reports-table th {
@@ -70,31 +73,38 @@
         .charts-row {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 30px;
-            margin: 40px 0;
-            max-width: 1000px;
-            margin-left: auto;
-            margin-right: auto;
+            gap: 24px;
+            margin: 28px auto 0;
+            max-width: 960px;
         }
 
         .chart-container {
             background: rgba(255, 255, 255, 0.08);
             backdrop-filter: blur(20px);
-            padding: 50px;
+            padding: 24px 24px 44px;
             border-radius: 20px;
             position: relative;
-            height: 300px;
+            height: 320px;
+            box-sizing: border-box;
         }
 
         .chart-container h3 {
-            margin: 0 0 15px;
-            font-size: 1.1em;
+            margin: 0 0 12px;
+            font-size: 1.05em;
         }
 
         .empty-state {
             text-align: center;
-            padding: 60px 20px;
-            opacity: 0.8;
+            padding: 36px 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+        }
+
+        .empty-actions {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            flex-wrap: wrap;
         }
 
         .badge {
@@ -124,7 +134,7 @@
 <body>
 
     <nav class="main-nav">
-        <div class="logo">Color Vision Detector</div>
+        <a href="{{ url_for('index') }}" class="logo">Color Vision Detector</a>
         <div class="nav-links">
             <a href="{{ url_for('dashboard') }}">Dashboard</a>
             <a href="{{ url_for('test') }}">Ishihara</a>
@@ -156,7 +166,7 @@
           {% endif %}
         {% endwith %}
 
-        <h1>Reports & Analytics</h1>
+        <h1>Reports &amp; Analytics</h1>
 
         <div class="stats-grid">
             <div class="stat-card">
@@ -177,7 +187,7 @@
             </div>
         </div>
 
-        <div style="text-align:center; margin-bottom:10px; opacity:0.85; text-shadow: 0 0 5px rgba(255,255,255,0.3); font-size:25px;">
+        <div style="text-align:center; margin-bottom:10px; opacity:0.9; font-size:20px;">
             <strong>Latest Result:</strong>
             {% if tests %}{{ tests[0].diagnosis }}{% else %}—{% endif %}
         </div>
@@ -224,7 +234,12 @@
             </table>
             {% else %}
             <div class="empty-state">
-                <p>No reports yet. Complete an Ishihara, D-15, or Mosaic test to see your results here.</p>
+                <p style="margin-bottom: 18px;">No reports yet. Complete an Ishihara, D-15, or Mosaic test to see your results here.</p>
+                <div class="empty-actions">
+                    <button type="button" data-href="{{ url_for('test') }}" style="padding: 10px 22px; font-size: 14px;">Take Ishihara Test</button>
+                    <button type="button" data-href="{{ url_for('d15') }}" style="padding: 10px 22px; font-size: 14px;">Take D-15 Test</button>
+                    <button type="button" data-href="{{ url_for('mosaic') }}" style="padding: 10px 22px; font-size: 14px;">Take Mosaic Test</button>
+                </div>
             </div>
             {% endif %}
         </div>
@@ -242,8 +257,8 @@
 
         {% if session.get('user_id') %}
         <div class="danger-zone">
-            <h3>Privacy & Account Controls</h3>
-            <p class="privacy-note" style="margin-top:0;">
+            <h3>Privacy &amp; Account Controls</h3>
+            <p class="privacy-note" style="margin-top:0; max-width:none;">
                 Your screening records belong solely to your account. Deleting your account permanently removes your profile and all associated test results.
             </p>
             <form method="POST" action="{{ url_for('delete_account') }}" class="inline-confirm-form">

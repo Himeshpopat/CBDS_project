@@ -7,42 +7,38 @@
 
     <style>
         .about-container {
-            width: 80%;
-            margin: auto;
-            margin-top: 40px;
+            width: 100%;
+            max-width: 820px;
+            margin: 22px auto 0;
             text-align: left;
         }
 
         .about-card {
             background: rgba(255, 255, 255, 0.08);
             backdrop-filter: blur(20px);
-            padding: 40px;
-            border-radius: 25px;
-            margin-bottom: 30px;
-            transition: 0.4s;
+            padding: 24px 28px;
+            border-radius: 20px;
+            margin-bottom: 18px;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
         }
 
         .about-card:hover {
-            transform: translateY(-6px);
-            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6);
+            transform: translateY(-4px);
+            box-shadow: 0 20px 44px rgba(0, 0, 0, 0.5);
         }
 
         .about-card h2 {
-            margin-bottom: 15px;
-            font-size: 22px;
-            letter-spacing: 1px;
+            margin-top: 0;
+            margin-bottom: 10px;
+            font-size: 20px;
+            letter-spacing: 0.5px;
         }
 
         .about-card p {
             font-size: 15px;
             line-height: 1.6;
             opacity: 0.9;
-        }
-
-        @media(max-width: 900px) {
-            .about-container {
-                width: 95%;
-            }
+            margin-bottom: 0;
         }
     </style>
 </head>
@@ -50,7 +46,7 @@
 <body>
 
     <nav class="main-nav">
-        <div class="logo">Color Vision Detector</div>
+        <a href="{{ url_for('index') }}" class="logo">Color Vision Detector</a>
 
         <div class="nav-links">
             <a href="{{ url_for('dashboard') }}">Dashboard</a>
@@ -107,15 +103,14 @@
                 <h2>How is it Detected?</h2>
                 <p>
                     Color Vision Deficiency is commonly screened using Ishihara
-                    Test Plates. These plates contain colored dot patterns forming
-                    numbers that are visible only to individuals with normal color
-                    vision. Difficulty identifying these numbers may indicate
-                    a specific type of color vision deficiency.
+                    Test Plates, Farnsworth D-15 disc arrangement, and Mosaic color
+                    grouping tasks. Difficulty identifying patterns or ordering hues
+                    along specific confusion axes may indicate a color vision deficiency.
                 </p>
             </div>
 
-            <div class="about-card">
-                <h2>Important Note & Privacy</h2>
+            <div class="about-card" style="margin-bottom: 0;">
+                <h2>Important Note &amp; Privacy</h2>
                 <p>
                     This web application provides a digital screening tool for
                     awareness and educational purposes only. It is not a substitute

@@ -4,33 +4,36 @@
     <title>Test Result</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <style>
-        .d15-result-wrap { margin:28px auto; max-width:720px; }
-        .d15-canvas-box { background:rgba(255,255,255,0.07); backdrop-filter:blur(18px); border-radius:20px; padding:28px; margin-bottom:24px; }
-        .d15-canvas-box h3 { margin:0 0 16px; font-size:15px; letter-spacing:1px; text-transform:uppercase; color:#ffc83c; }
-        #d15ResultCanvas { display:block; margin:0 auto; border-radius:10px; }
-        .d15-stats-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:24px; }
-        .d15-stat { background:rgba(255,255,255,0.08); backdrop-filter:blur(12px); border-radius:16px; padding:20px; text-align:center; }
-        .d15-stat h2 { margin:0; font-size:2em; color:#ffc83c; }
-        .d15-stat p  { margin:6px 0 0; font-size:13px; opacity:0.8; }
+        .d15-result-wrap { margin:20px auto; max-width:720px; }
+        .d15-canvas-box { background:rgba(255,255,255,0.07); backdrop-filter:blur(18px); border-radius:20px; padding:24px; margin-bottom:20px; }
+        .d15-canvas-box h3 { margin:0 0 14px; font-size:15px; letter-spacing:1px; text-transform:uppercase; color:#ffc83c; }
+        #d15ResultCanvas { display:block; margin:0 auto; border-radius:10px; max-width:100%; height:auto; }
+        .d15-stats-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:20px; }
+        .d15-stat { background:rgba(255,255,255,0.08); backdrop-filter:blur(12px); border-radius:16px; padding:18px; text-align:center; }
+        .d15-stat h2 { margin:0; font-size:1.85em; color:#ffc83c; }
+        .d15-stat p  { margin:6px 0 0; font-size:13px; opacity:0.85; }
         .d15-seq-table { width:100%; border-collapse:collapse; background:rgba(255,255,255,0.07); border-radius:14px; overflow:hidden; }
         .d15-seq-table th, .d15-seq-table td { padding:10px 14px; text-align:center; border-bottom:1px solid rgba(255,255,255,0.1); font-size:13px; }
         .d15-seq-table th { background:rgba(255,255,255,0.12); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:0.5px; }
         .disc-swatch { display:inline-block; width:22px; height:22px; border-radius:50%; vertical-align:middle; border:2px solid rgba(255,255,255,0.3); }
         .err-badge { display:inline-block; background:rgba(198,40,40,0.25); color:#ff8a80; border-radius:20px; padding:2px 10px; font-size:12px; }
         .ok-badge  { display:inline-block; background:rgba(46,125,50,0.25);  color:#a5d6a7; border-radius:20px; padding:2px 10px; font-size:12px; }
-        .answer-table { margin:20px auto; border-collapse:collapse; text-align:left; width:100%; max-width:700px; }
+        .answer-table { margin:16px auto; border-collapse:collapse; text-align:left; width:100%; max-width:700px; }
         .answer-table th, .answer-table td { border:1px solid rgba(255,255,255,0.15); padding:9px 14px; font-size:14px; }
         .answer-table th { background:rgba(255,255,255,0.1); font-weight:600; }
-        .mosaic-summary-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin:20px auto; max-width:600px; }
-        .mosaic-stat { background:rgba(255,255,255,0.08); backdrop-filter:blur(12px); border-radius:16px; padding:20px; text-align:center; }
-        .mosaic-stat h2 { margin:0; font-size:2em; color:#ffc83c; }
-        .mosaic-stat p  { margin:6px 0 0; font-size:13px; opacity:0.8; }
-        @media(max-width:600px) { .d15-stats-grid { grid-template-columns:1fr 1fr; } .mosaic-summary-grid { grid-template-columns:1fr 1fr; } }
+        .mosaic-summary-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin:16px auto; max-width:640px; }
+        .mosaic-stat { background:rgba(255,255,255,0.08); backdrop-filter:blur(12px); border-radius:16px; padding:18px; text-align:center; }
+        .mosaic-stat h2 { margin:0; font-size:1.85em; color:#ffc83c; }
+        .mosaic-stat p  { margin:6px 0 0; font-size:13px; opacity:0.85; }
+        .result-actions { display:flex; gap:14px; justify-content:center; flex-wrap:wrap; margin-top:22px; }
+        .btn-secondary-outline { background:transparent; border:2px solid rgba(255,255,255,0.35); color:#fff; }
+        .btn-secondary-outline:hover { background:rgba(255,255,255,0.1); box-shadow:none; }
+        @media(max-width:600px) { .d15-stats-grid { grid-template-columns:1fr; } .mosaic-summary-grid { grid-template-columns:1fr; } }
     </style>
 </head>
 <body>
     <nav class="main-nav">
-        <div class="logo">Color Vision Detector</div>
+        <a href="{{ url_for('index') }}" class="logo">Color Vision Detector</a>
         <div class="nav-links">
             <a href="{{ url_for('dashboard') }}">Dashboard</a>
             <a href="{{ url_for('test') }}">Ishihara</a>
@@ -40,6 +43,7 @@
             <a href="{{ url_for('reports') }}">Reports</a>
             {% endif %}
             <a href="{{ url_for('simulation') }}">Simulation</a>
+            <a href="{{ url_for('about') }}">About CVD</a>
             <button type="button" class="mode-btn">Dark Mode</button>
             {% if session.get('user_id') %}
             <form method="POST" action="{{ url_for('logout') }}" class="nav-logout-form">
@@ -59,18 +63,29 @@
         {% if report %}
 
         <h2>{{ report.test_name }}</h2>
-        <p><strong>Diagnosis:</strong> {{ report.diagnosis }}</p>
-        <p><strong>Date:</strong> {{ report.timestamp }}</p>
+        <p style="margin-bottom: 10px;"><strong>Diagnosis:</strong> {{ report.diagnosis }}</p>
+        <p style="margin-bottom: 18px;"><strong>Date:</strong> {{ report.timestamp }}</p>
 
         {% if report.kind == 'ishihara' %}
         {% set d = report.details %}
         {% set s = report.summary or {} %}
-        <p><strong>Score:</strong> {{ d.normal_score or s.correct or 0 }} / {{ d.total_questions or s.total or 0 }}</p>
-        <p><strong>Protan matches:</strong> {{ d.protan_score or 0 }}</p>
-        <p><strong>Deutan matches:</strong> {{ d.deutan_score or 0 }}</p>
-        <p><strong>Accuracy:</strong> {{ d.percentage or 0 }}%</p>
+        <div class="mosaic-summary-grid" style="max-width: 700px;">
+            <div class="mosaic-stat">
+                <h2>{{ d.normal_score or s.correct or 0 }} / {{ d.total_questions or s.total or 0 }}</h2>
+                <p>Score ({{ d.percentage or 0 }}% Accuracy)</p>
+            </div>
+            <div class="mosaic-stat">
+                <h2>{{ d.protan_score or 0 }}</h2>
+                <p>Protan Matches</p>
+            </div>
+            <div class="mosaic-stat">
+                <h2>{{ d.deutan_score or 0 }}</h2>
+                <p>Deutan Matches</p>
+            </div>
+        </div>
         {% if d.answers %}
         <h3>Answer Breakdown</h3>
+        <div class="table-scroll">
         <table class="answer-table">
             <thead><tr><th>Question</th><th>Your Answer</th><th>Correct Answer</th><th>Result</th></tr></thead>
             <tbody>
@@ -84,9 +99,10 @@
                 {% endfor %}
             </tbody>
         </table>
+        </div>
         {% endif %}
-        <br>
-        <button type="button" data-href="{{ url_for('download_ishihara_report') }}{% if from_history and report_id %}?id={{ report_id }}{% endif %}">Download Ishihara PDF Report</button>
+        <div class="result-actions">
+            <button type="button" data-href="{{ url_for('download_ishihara_report') }}{% if from_history and report_id %}?id={{ report_id }}{% endif %}">Download Ishihara PDF Report</button>
 
         {% elif report.kind == 'd15' %}
         {% set s = report.summary %}
@@ -99,10 +115,11 @@
             <div class="d15-canvas-box">
                 <h3>Arrangement Diagram</h3>
                 <canvas id="d15ResultCanvas" width="460" height="460"></canvas>
-                <p style="font-size:12px; color:#aaa; margin-top:10px;">Grey lines = correct order &nbsp;|&nbsp; Coloured lines = your arrangement. Lines crossing the centre indicate a confusion axis.</p>
+                <p style="font-size:12px; color:#aaa; margin-top:10px; margin-bottom:0;">Grey lines = correct order &nbsp;|&nbsp; Coloured lines = your arrangement. Lines crossing the centre indicate a confusion axis.</p>
             </div>
             <div class="d15-canvas-box">
                 <h3>Sequence Breakdown</h3>
+                <div class="table-scroll">
                 <table class="d15-seq-table">
                     <thead><tr><th>Position</th><th>Cap</th><th>Color</th><th>Step Error</th></tr></thead>
                     <tbody>
@@ -116,9 +133,11 @@
                         {% endfor %}
                     </tbody>
                 </table>
+                </div>
             </div>
         </div>
-        <button type="button" data-href="{{ url_for('download_report') }}{% if from_history and report_id %}?id={{ report_id }}{% endif %}">Download D-15 PDF Report</button>
+        <div class="result-actions">
+            <button type="button" data-href="{{ url_for('download_report') }}{% if from_history and report_id %}?id={{ report_id }}{% endif %}">Download D-15 PDF Report</button>
 
         {% elif report.kind == 'mosaic' %}
         {% set s = report.summary %}
@@ -139,7 +158,7 @@
         </div>
 
         {% if s.total_rg_errors is defined %}
-        <div class="mosaic-summary-grid" style="margin-top:-10px;">
+        <div class="mosaic-summary-grid">
             <div class="mosaic-stat">
                 <h2 style="color:#ff8a80;">{{ s.total_rg_errors }}</h2>
                 <p>Red-Green Confusions</p>
@@ -157,6 +176,7 @@
 
         {% if report.details %}
         <h3>Round Breakdown</h3>
+        <div class="table-scroll">
         <table class="answer-table">
             <thead>
                 <tr>
@@ -182,14 +202,20 @@
                 {% endfor %}
             </tbody>
         </table>
+        </div>
         {% endif %}
-        <br>
-        <button type="button" data-href="{{ url_for('download_mosaic_report') }}{% if from_history and report_id %}?id={{ report_id }}{% endif %}">Download Mosaic PDF Report</button>
+        <div class="result-actions">
+            <button type="button" data-href="{{ url_for('download_mosaic_report') }}{% if from_history and report_id %}?id={{ report_id }}{% endif %}">Download Mosaic PDF Report</button>
 
+        {% else %}
+        <div class="result-actions">
         {% endif %}
 
-        <br><br>
-        <button type="button" data-href="{{ url_for('index') }}">Go to Home</button>
+            {% if session.get('user_id') %}
+            <button type="button" class="btn-secondary-outline" data-href="{{ url_for('reports') }}">My Reports</button>
+            {% endif %}
+            <button type="button" class="btn-secondary-outline" data-href="{{ url_for('index') }}">Go to Home</button>
+        </div>
 
         {% else %}
         <p>No report data available. Please complete a test first.</p>
