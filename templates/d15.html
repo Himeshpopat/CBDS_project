@@ -9,35 +9,35 @@
             margin: 36px auto 28px;
         }
 
-        .d15-wrapper { display:flex; flex-direction:column; align-items:center; gap:16px; width:100%; }
+        .d15-wrapper { display:flex; flex-direction:column; align-items:center; gap:24px; width:100%; }
 
-        .step-cards { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; width:100%; }
-        .step-card { padding:11px 13px; border-radius:14px; text-align:left; display:flex; gap:9px; align-items:flex-start; }
-        .step-n { background:linear-gradient(135deg,#ff512f,#dd2476); border-radius:50%; width:22px; height:22px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:11px; flex-shrink:0; }
-        .step-t { font-size:12.5px; color:#ccc; line-height:1.4; }
+        .step-cards { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:14px; width:100%; }
+        .step-card { padding:14px 16px; border-radius:14px; text-align:left; display:flex; gap:10px; align-items:flex-start; }
+        .step-n { background:linear-gradient(135deg,#ff512f,#dd2476); border-radius:50%; width:24px; height:24px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:12px; flex-shrink:0; }
+        .step-t { font-size:13.5px; color:#ccc; line-height:1.45; }
         .step-t strong { color:#fff; }
 
-        .tray-box { padding:20px 18px; width:100%; }
-        .tray-label { font-size:11.5px; color:#bbb; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:14px; }
+        .tray-box { padding:26px 24px; width:100%; }
+        .tray-label { font-size:12.5px; color:#bbb; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:18px; }
 
-        .seq-row { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:center; gap:7px; }
+        .seq-row { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:center; gap:10px; }
         .seq-slot { display:flex; flex-direction:column; align-items:center; }
 
-        .anchor-disc { width:48px; height:48px; border-radius:50%; border:3px solid #ffc83c; box-shadow:0 0 0 3px rgba(255,200,60,0.25), 0 4px 14px rgba(0,0,0,0.5); flex-shrink:0; }
-        .anchor-label { font-size:10.5px; color:#ffc83c; margin-top:4px; font-weight:600; }
+        .anchor-disc { width:52px; height:52px; border-radius:50%; border:3px solid #ffc83c; box-shadow:0 0 0 3px rgba(255,200,60,0.25), 0 4px 14px rgba(0,0,0,0.5); flex-shrink:0; }
+        .anchor-label { font-size:11px; color:#ffc83c; margin-top:6px; font-weight:600; }
 
-        .disc { width:44px; height:44px; border-radius:50%; cursor:grab; border:3px solid rgba(255,255,255,0.25); box-shadow:0 4px 12px rgba(0,0,0,0.4); transition:transform .15s, box-shadow .15s, border-color .15s; flex-shrink:0; }
+        .disc { width:48px; height:48px; border-radius:50%; cursor:grab; border:3px solid rgba(255,255,255,0.25); box-shadow:0 4px 12px rgba(0,0,0,0.4); transition:transform .15s, box-shadow .15s, border-color .15s; flex-shrink:0; }
         .disc:hover { transform:translateY(-5px) scale(1.1); box-shadow:0 10px 24px rgba(0,0,0,0.6); border-color:rgba(255,255,255,0.7); }
         .disc.dragging { opacity:0.3; cursor:grabbing; }
         .disc.drag-over { border-color:#4facfe; transform:translateY(-6px) scale(1.12); box-shadow:0 0 0 3px rgba(79,172,254,0.4); }
-        .disc-pos { font-size:10.5px; color:rgba(255,255,255,0.45); margin-top:4px; font-weight:600; }
+        .disc-pos { font-size:11px; color:rgba(255,255,255,0.45); margin-top:6px; font-weight:600; }
 
-        .hint { font-size:12.5px; color:#aaa; margin-top:12px; }
+        .hint { font-size:13.5px; color:#aaa; margin-top:16px; }
 
-        .action-row { display:flex; gap:14px; align-items:center; flex-wrap:wrap; justify-content:center; }
-        .btn-ghost { background:transparent; border:2px solid rgba(255,255,255,0.3); color:#ddd; padding:10px 26px; font-size:14.5px; }
+        .action-row { display:flex; gap:16px; align-items:center; flex-wrap:wrap; justify-content:center; }
+        .btn-ghost { background:transparent; border:2px solid rgba(255,255,255,0.3); color:#ddd; padding:11px 28px; font-size:15px; }
         .btn-ghost:hover { background:rgba(255,255,255,0.08); transform:translateY(-2px); box-shadow:none; }
-        .note { font-size:11.5px; color:rgba(255,255,255,0.6); max-width:620px; line-height:1.45; }
+        .note { font-size:12.5px; color:rgba(255,255,255,0.6); max-width:640px; line-height:1.5; }
 
         @media(max-width:900px) {
             .step-cards { grid-template-columns:repeat(2, minmax(0, 1fr)); }
@@ -77,9 +77,8 @@
 </nav>
 
 <section class="hero d15-hero">
-    <span class="eyebrow">Hue Arrangement Test</span>
     <h1>Farnsworth D-15 Test</h1>
-    <p class="page-subtitle" style="margin-bottom: 16px;">Sort the 14 colored discs into a smooth hue gradient from START to END.</p>
+    <p class="page-subtitle" style="margin-bottom: 28px;">Sort the 14 colored discs into a smooth hue gradient from START to END.</p>
 
     <div class="d15-wrapper">
 

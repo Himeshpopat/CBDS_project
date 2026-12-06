@@ -25,37 +25,52 @@
           "#8fd3f4", "#fccb90", "#d57eeb", "#e0c3fc", "#8ec5fc",
           "#40e0d0", "#ff8c00", "#ff0080", "#c2e59c",
         ];
+        const rawLabels = stats.labels || [];
+        const wrappedLabels = rawLabels.map((lbl) => {
+          const text = String(lbl || "");
+          if (text.length <= 32) return text;
+          const parenIdx = text.indexOf(" (");
+          if (parenIdx > 6 && parenIdx < text.length - 4) {
+            return [text.slice(0, parenIdx), text.slice(parenIdx + 1)];
+          }
+          const mid = Math.floor(text.length / 2);
+          const splitAt = text.lastIndexOf(" ", mid + 6);
+          return splitAt > 8 ? [text.slice(0, splitAt), text.slice(splitAt + 1)] : text;
+        });
+
         new Chart(globalCanvas.getContext("2d"), {
           type: "doughnut",
           data: {
-            labels: stats.labels || [],
+            labels: wrappedLabels,
             datasets: [
               {
                 data: stats.data || [],
                 backgroundColor: extendedColors,
                 borderWidth: 2,
                 borderColor: "rgba(255,255,255,0.1)",
-                hoverOffset: 15,
+                hoverOffset: 12,
               },
             ],
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            layout: { padding: 20 },
+            layout: { padding: { top: 8, right: 8, bottom: 4, left: 8 } },
             plugins: {
               legend: {
-                position: window.innerWidth > 800 ? "right" : "bottom",
+                position: "bottom",
+                align: "start",
                 display: true,
                 labels: {
                   color: "white",
-                  padding: 15,
+                  boxWidth: 12,
+                  padding: 14,
                   usePointStyle: true,
-                  font: { size: 13, family: "'Segoe UI', sans-serif" },
+                  font: { size: 12.5, family: "'Segoe UI', sans-serif" },
                 },
               },
             },
-            cutout: "55%",
+            cutout: "54%",
           },
         });
       } catch (e) {
