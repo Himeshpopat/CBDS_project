@@ -1,4 +1,4 @@
-# Color Vision Detector (CBDS)
+# Color Vision Deficiency Detector (CBDS)
 
 A security-hardened Flask web application for screening **Color Vision Deficiency (CVD)** using three complementary color-vision tests, a live image simulator, interactive analytics, and downloadable clinical-style PDF reports.
 
