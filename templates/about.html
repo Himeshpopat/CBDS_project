@@ -73,10 +73,76 @@
 
         .global-chart-wrap {
             position: relative;
-            height: 360px;
+            height: 210px;
             width: 100%;
-            overflow-x: auto;
-            margin: auto 0;
+            margin: 4px 0 18px;
+        }
+
+        .global-stats-legend {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 8px;
+            text-align: left;
+            max-height: 230px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            width: 100%;
+            padding: 8px 12px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.045);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            font-size: 13px;
+            font-weight: 500;
+            line-height: 1.4;
+            color: rgba(255, 255, 255, 0.92);
+            text-align: left;
+            cursor: pointer;
+            transition: background 0.18s ease, opacity 0.18s ease;
+        }
+
+        .legend-item::before {
+            display: none;
+        }
+
+        .legend-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: none;
+            box-shadow: none;
+        }
+
+        .legend-item.is-hidden {
+            opacity: 0.42;
+            text-decoration: line-through;
+        }
+
+        .legend-left {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .legend-dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            margin-top: 4px;
+        }
+
+        .legend-count {
+            font-weight: 700;
+            color: #ffc83c;
+            white-space: nowrap;
+            flex-shrink: 0;
+            font-variant-numeric: tabular-nums;
         }
 
         @media(max-width: 960px) {
@@ -165,6 +231,7 @@
                 <div class="global-chart-wrap">
                     <canvas id="globalStatsChart"></canvas>
                 </div>
+                <div id="globalStatsLegend" class="global-stats-legend" aria-label="Diagnosis breakdown"></div>
                 <script type="application/json" id="global-stats-data">{{ global_stats | tojson }}</script>
             </div>
         </div>

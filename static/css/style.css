@@ -250,20 +250,10 @@ h1 {
   color: #ffc83c;
   text-transform: uppercase;
   margin-top: 0;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   text-shadow:
     0 2px 12px rgba(0, 0, 0, 0.45),
     0 0 18px rgba(255, 200, 60, 0.32);
-}
-
-h1::after {
-  content: "";
-  display: block;
-  width: 72px;
-  height: 3.5px;
-  margin: 12px auto 0;
-  border-radius: 2px;
-  background: linear-gradient(90deg, #ff512f, #dd2476);
 }
 
 p {
@@ -277,7 +267,7 @@ p {
 
 .page-subtitle {
   max-width: 680px;
-  margin: 0 auto 30px;
+  margin: 0 auto 34px;
 }
 
 .tabular-nums,
@@ -350,8 +340,8 @@ input {
 .home-actions-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px;
-  margin: 0 auto 28px;
+  gap: 24px;
+  margin: 0 auto 32px;
   max-width: 1040px;
 }
 
@@ -521,7 +511,7 @@ input {
 .progress-container {
   width: min(100%, 480px);
   height: 9px;
-  margin: 0 auto 26px;
+  margin: 4px auto 30px;
   background: rgba(255, 255, 255, 0.12);
   border-radius: 999px;
   overflow: hidden;

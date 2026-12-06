@@ -26,53 +26,83 @@
           "#40e0d0", "#ff8c00", "#ff0080", "#c2e59c",
         ];
         const rawLabels = stats.labels || [];
-        const wrappedLabels = rawLabels.map((lbl) => {
-          const text = String(lbl || "");
-          if (text.length <= 32) return text;
-          const parenIdx = text.indexOf(" (");
-          if (parenIdx > 6 && parenIdx < text.length - 4) {
-            return [text.slice(0, parenIdx), text.slice(parenIdx + 1)];
-          }
-          const mid = Math.floor(text.length / 2);
-          const splitAt = text.lastIndexOf(" ", mid + 6);
-          return splitAt > 8 ? [text.slice(0, splitAt), text.slice(splitAt + 1)] : text;
-        });
+        const rawData = stats.data || [];
+        const totalTests = rawData.reduce((sum, val) => sum + (Number(val) || 0), 0);
 
-        new Chart(globalCanvas.getContext("2d"), {
+        const globalChart = new Chart(globalCanvas.getContext("2d"), {
           type: "doughnut",
           data: {
-            labels: wrappedLabels,
+            labels: rawLabels,
             datasets: [
               {
-                data: stats.data || [],
+                data: rawData,
                 backgroundColor: extendedColors,
                 borderWidth: 2,
-                borderColor: "rgba(255,255,255,0.1)",
-                hoverOffset: 12,
+                borderColor: "rgba(255,255,255,0.12)",
+                hoverOffset: 10,
               },
             ],
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            layout: { padding: { top: 8, right: 8, bottom: 4, left: 8 } },
+            layout: { padding: 8 },
             plugins: {
-              legend: {
-                position: "bottom",
-                align: "start",
-                display: true,
-                labels: {
-                  color: "white",
-                  boxWidth: 12,
-                  padding: 14,
-                  usePointStyle: true,
-                  font: { size: 12.5, family: "'Segoe UI', sans-serif" },
-                },
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: "rgba(12, 24, 32, 0.95)",
+                titleColor: "#ffc83c",
+                bodyColor: "#ffffff",
+                borderColor: "rgba(255, 255, 255, 0.18)",
+                borderWidth: 1,
+                padding: 10,
+                cornerRadius: 10,
               },
             },
-            cutout: "54%",
+            cutout: "58%",
           },
         });
+
+        const legendContainer = document.getElementById("globalStatsLegend");
+        if (legendContainer) {
+          legendContainer.textContent = "";
+          rawLabels.forEach((label, idx) => {
+            const count = Number(rawData[idx]) || 0;
+            const pct = totalTests > 0 ? Math.round((count / totalTests) * 100) : 0;
+            const color = extendedColors[idx % extendedColors.length];
+
+            const item = document.createElement("button");
+            item.type = "button";
+            item.className = "legend-item";
+
+            const left = document.createElement("span");
+            left.className = "legend-left";
+
+            const dot = document.createElement("span");
+            dot.className = "legend-dot";
+            dot.style.backgroundColor = color;
+
+            const text = document.createElement("span");
+            text.textContent = String(label || "");
+
+            const val = document.createElement("span");
+            val.className = "legend-count";
+            val.textContent = `${count} (${pct}%)`;
+
+            left.appendChild(dot);
+            left.appendChild(text);
+            item.appendChild(left);
+            item.appendChild(val);
+
+            item.addEventListener("click", () => {
+              globalChart.toggleDataVisibility(idx);
+              globalChart.update();
+              item.classList.toggle("is-hidden", !globalChart.getDataVisibility(idx));
+            });
+
+            legendContainer.appendChild(item);
+          });
+        }
       } catch (e) {
         // ignore chart parse error
       }
