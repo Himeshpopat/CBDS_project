@@ -36,12 +36,13 @@
         .dashboard-grid.compact-row {
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 16px;
-            margin-top: 20px;
+            gap: 18px;
+            max-width: 880px;
+            margin: 22px auto 0;
         }
 
         .card {
-            padding: 22px 16px;
+            padding: 30px 14px;
             border-radius: 18px;
             background: rgba(255, 255, 255, 0.065);
             backdrop-filter: blur(18px);
@@ -193,7 +194,7 @@
 
         {% else %}
             <h1>Screening Dashboard</h1>
-            <p class="page-subtitle" style="margin-bottom: 34px;">Choose a color vision test or try the simulator. <a href="{{ url_for('login') }}" style="color:#4facfe; text-decoration:none; font-weight:600;">Log in</a> to save personal reports, or view global stats on <a href="{{ url_for('about') }}" style="color:#4facfe; text-decoration:none; font-weight:600;">About</a>.</p>
+            <p class="page-subtitle" style="margin-top: 22px; margin-bottom: 44px;">Choose a color vision test or try the simulator. <a href="{{ url_for('login') }}" style="color:#4facfe; text-decoration:none; font-weight:600;">Log in</a> to save personal reports, or view global stats on <a href="{{ url_for('about') }}" style="color:#4facfe; text-decoration:none; font-weight:600;">About</a>.</p>
 
             <div class="home-actions-grid">
                 <button type="button" class="home-action-card" data-href="{{ url_for('test') }}">

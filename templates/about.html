@@ -13,7 +13,7 @@
 
         .about-layout {
             display: grid;
-            grid-template-columns: 1.3fr 1fr;
+            grid-template-columns: 1.25fr 1fr;
             gap: 24px;
             margin-top: 28px;
             align-items: stretch;
@@ -56,7 +56,7 @@
             padding: 24px 26px;
             display: flex;
             flex-direction: column;
-            justify-content: space-between;
+            justify-content: flex-start;
         }
 
         .global-stats-card h2 {
@@ -73,19 +73,18 @@
 
         .global-chart-wrap {
             position: relative;
-            height: 210px;
+            height: 195px;
             width: 100%;
-            margin: 4px 0 18px;
+            margin: 6px 0 18px;
+            flex-shrink: 0;
         }
 
         .global-stats-legend {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
             text-align: left;
-            max-height: 230px;
-            overflow-y: auto;
-            padding-right: 4px;
+            width: 100%;
         }
 
         .legend-item {
@@ -94,6 +93,8 @@
             justify-content: space-between;
             gap: 12px;
             width: 100%;
+            flex-shrink: 0;
+            overflow: visible;
             padding: 8px 12px;
             border-radius: 10px;
             background: rgba(255, 255, 255, 0.045);
