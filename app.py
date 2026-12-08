@@ -754,10 +754,10 @@ ISHIHARA_PLATES = [
     {
         "id": 1,
         "image": "plate1.png",
-        "type": "vanishing",
+        "type": "control",
         "normal_answer": "12",
-        "protan_answer": "",
-        "deutan_answer": "",
+        "protan_answer": "12",
+        "deutan_answer": "12",
         "description": "12",
     },
     {
@@ -947,6 +947,11 @@ def _score_plate(plate: dict, user_answer: str) -> dict:
         elif deutan and ua == deutan:
             result = "deutan"
             deutan_point = 1
+
+    elif ptype == "control":
+        if ua == normal:
+            result = "normal"
+            normal_point = 1
 
     cb_point = 1 if result in ("protan", "deutan", "colorblind") else 0
 

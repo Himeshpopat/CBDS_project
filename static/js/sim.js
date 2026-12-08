@@ -1,7 +1,43 @@
 // =============================================================================
-// sim.js — Browser-side CVD image simulator (CSP-compliant)
+// sim.js — Browser-side CVD image simulator using Machado (2009) linear-sRGB
+//          LMS dichromacy matrices with precomputed LUTs (CSP-compliant)
 // =============================================================================
 (function () {
+  // Precompute 8-bit sRGB -> linear [0..1] LUT
+  const SRGB_TO_LIN = new Float32Array(256);
+  for (let i = 0; i < 256; i++) {
+    const c = i / 255;
+    SRGB_TO_LIN[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  }
+
+  // Precompute linear [0..1] -> 8-bit sRGB LUT (4096 steps for smooth accuracy)
+  const LIN_STEPS = 4096;
+  const LIN_TO_SRGB = new Uint8Array(LIN_STEPS + 1);
+  for (let i = 0; i <= LIN_STEPS; i++) {
+    const c = i / LIN_STEPS;
+    const s = c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+    LIN_TO_SRGB[i] = Math.max(0, Math.min(255, Math.round(s * 255)));
+  }
+
+  // Machado et al. (2009) severity=1.0 linear-sRGB confusion matrices
+  const CVD_MATRICES = {
+    protanopia: [
+      0.152286, 1.052583, -0.204868,
+      0.114503, 0.786281,  0.099216,
+     -0.003882, -0.048116, 1.051998,
+    ],
+    deuteranopia: [
+      0.367322, 0.860646, -0.227968,
+      0.280085, 0.672501,  0.047413,
+     -0.011820, 0.042940,  0.968881,
+    ],
+    tritanopia: [
+      1.255528, -0.076749, -0.178779,
+     -0.078411,  0.930809,  0.147602,
+      0.004733,  0.691367,  0.303900,
+    ],
+  };
+
   document.addEventListener("DOMContentLoaded", function () {
     const upload = document.getElementById("imageUpload");
     const original = document.getElementById("originalImage");
@@ -12,6 +48,95 @@
     const simErr = document.getElementById("simUploadError");
 
     if (!upload || !original || !simulated) return;
+
+    let currentOrigUrl = null;
+    let currentSimUrl = null;
+    let sourceCanvas = null;
+
+    function revokeSimUrl() {
+      if (currentSimUrl) {
+        URL.revokeObjectURL(currentSimUrl);
+        currentSimUrl = null;
+      }
+    }
+
+    function prepareSourceCanvas(imgEl) {
+      const natW = imgEl.naturalWidth || imgEl.width;
+      const natH = imgEl.naturalHeight || imgEl.height;
+      if (!natW || !natH) return null;
+      const maxDim = 1400;
+      const scale = Math.min(1, maxDim / Math.max(natW, natH));
+      const w = Math.max(1, Math.round(natW * scale));
+      const h = Math.max(1, Math.round(natH * scale));
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(imgEl, 0, 0, w, h);
+      return c;
+    }
+
+    function applySimulation() {
+      if (!currentOrigUrl) return;
+      const type = visionType ? visionType.value : "normal";
+      simulated.style.filter = "none";
+
+      if (type === "normal" || !CVD_MATRICES[type]) {
+        revokeSimUrl();
+        simulated.src = currentOrigUrl;
+        return;
+      }
+
+      if (!sourceCanvas) {
+        sourceCanvas = prepareSourceCanvas(original);
+      }
+      if (!sourceCanvas) return;
+
+      const w = sourceCanvas.width;
+      const h = sourceCanvas.height;
+      const srcCtx = sourceCanvas.getContext("2d", { willReadFrequently: true });
+      const srcData = srcCtx.getImageData(0, 0, w, h);
+      const src = srcData.data;
+
+      const outCanvas = document.createElement("canvas");
+      outCanvas.width = w;
+      outCanvas.height = h;
+      const outCtx = outCanvas.getContext("2d");
+      const outData = outCtx.createImageData(w, h);
+      const dst = outData.data;
+
+      const m = CVD_MATRICES[type];
+      const m0 = m[0], m1 = m[1], m2 = m[2];
+      const m3 = m[3], m4 = m[4], m5 = m[5];
+      const m6 = m[6], m7 = m[7], m8 = m[8];
+
+      for (let i = 0, len = src.length; i < len; i += 4) {
+        const lr = SRGB_TO_LIN[src[i]];
+        const lg = SRGB_TO_LIN[src[i + 1]];
+        const lb = SRGB_TO_LIN[src[i + 2]];
+
+        let nr = m0 * lr + m1 * lg + m2 * lb;
+        let ng = m3 * lr + m4 * lg + m5 * lb;
+        let nb = m6 * lr + m7 * lg + m8 * lb;
+
+        if (nr < 0) nr = 0; else if (nr > 1) nr = 1;
+        if (ng < 0) ng = 0; else if (ng > 1) ng = 1;
+        if (nb < 0) nb = 0; else if (nb > 1) nb = 1;
+
+        dst[i]     = LIN_TO_SRGB[(nr * LIN_STEPS + 0.5) | 0];
+        dst[i + 1] = LIN_TO_SRGB[(ng * LIN_STEPS + 0.5) | 0];
+        dst[i + 2] = LIN_TO_SRGB[(nb * LIN_STEPS + 0.5) | 0];
+        dst[i + 3] = src[i + 3];
+      }
+
+      outCtx.putImageData(outData, 0, 0);
+      outCanvas.toBlob(function (blob) {
+        if (!blob) return;
+        revokeSimUrl();
+        currentSimUrl = URL.createObjectURL(blob);
+        simulated.src = currentSimUrl;
+      }, "image/png");
+    }
 
     upload.addEventListener("change", function () {
       const file = this.files[0];
@@ -24,30 +149,36 @@
         return;
       }
       if (simErr) simErr.style.display = "none";
-      const url = URL.createObjectURL(file);
-      original.src = url;
-      simulated.src = url;
+
+      if (currentOrigUrl) URL.revokeObjectURL(currentOrigUrl);
+      revokeSimUrl();
+      sourceCanvas = null;
+
+      currentOrigUrl = URL.createObjectURL(file);
+      original.onload = function () {
+        sourceCanvas = prepareSourceCanvas(original);
+        applySimulation();
+      };
+      original.src = currentOrigUrl;
+      simulated.src = currentOrigUrl;
     });
 
     if (applyBtn) {
-      applyBtn.addEventListener("click", function () {
-        const type = visionType.value;
-        if (type === "normal") {
-          simulated.style.filter = "none";
-        } else if (type === "protanopia") {
-          simulated.style.filter =
-            "grayscale(30%) sepia(40%) hue-rotate(-20deg)";
-        } else if (type === "deuteranopia") {
-          simulated.style.filter =
-            "grayscale(40%) sepia(20%) hue-rotate(20deg)";
-        }
-      });
+      applyBtn.addEventListener("click", applySimulation);
+    }
+
+    if (visionType) {
+      visionType.addEventListener("change", applySimulation);
     }
 
     if (resetBtn) {
       resetBtn.addEventListener("click", function () {
+        if (visionType) visionType.value = "normal";
         simulated.style.filter = "none";
-        visionType.value = "normal";
+        revokeSimUrl();
+        if (currentOrigUrl) {
+          simulated.src = currentOrigUrl;
+        }
       });
     }
   });
