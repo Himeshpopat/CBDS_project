@@ -156,22 +156,22 @@ function finishTest() {
 // SECTION 2 — FARNSWORTH D-15 POLAR DIAGRAM (result.html)
 // =============================================================================
 const D15_RESULT_CAPS = [
-  { id: 0, hex: "#9351d6" },
-  { id: 1, hex: "#c44dd4" },
-  { id: 2, hex: "#d64daa" },
-  { id: 3, hex: "#d64d72" },
-  { id: 4, hex: "#d64d4d" },
-  { id: 5, hex: "#d6804d" },
-  { id: 6, hex: "#d6b94d" },
-  { id: 7, hex: "#b8d64d" },
-  { id: 8, hex: "#7ad64d" },
-  { id: 9, hex: "#4dd66b" },
-  { id: 10, hex: "#4dd6a6" },
-  { id: 11, hex: "#4dd6d6" },
-  { id: 12, hex: "#4da6d6" },
-  { id: 13, hex: "#4d72d6" },
-  { id: 14, hex: "#6b4dd6" },
-  { id: 15, hex: "#5e4dd6" },
+  { id: 0, hex: "#3776a1" },
+  { id: 1, hex: "#38829b" },
+  { id: 2, hex: "#398a90" },
+  { id: 3, hex: "#3a9080" },
+  { id: 4, hex: "#47926f" },
+  { id: 5, hex: "#5e915c" },
+  { id: 6, hex: "#7a8d4b" },
+  { id: 7, hex: "#948647" },
+  { id: 8, hex: "#aa7c4e" },
+  { id: 9, hex: "#b8725b" },
+  { id: 10, hex: "#be6c6c" },
+  { id: 11, hex: "#bb6a7f" },
+  { id: 12, hex: "#b16b92" },
+  { id: 13, hex: "#9e6fa3" },
+  { id: 14, hex: "#8774ad" },
+  { id: 15, hex: "#6e78b0" },
 ];
 
 function drawD15Diagram(canvasId, userOrder) {

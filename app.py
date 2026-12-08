@@ -781,7 +781,7 @@ ISHIHARA_PLATES = [
     {
         "id": 4,
         "image": "plate4.png",
-        "type": "vanishing",
+        "type": "transformation",
         "normal_answer": "5",
         "protan_answer": "2",
         "deutan_answer": "2",
@@ -906,10 +906,12 @@ def _score_plate(plate: dict, user_answer: str) -> dict:
         if ua == normal:
             result = "normal"
             normal_point = 1
+        elif protan and deutan and protan == deutan and ua == protan:
+            result = "colorblind"
         elif protan and ua == protan:
             result = "protan"
             protan_point = 1
-        elif deutan and deutan != protan and ua == deutan:
+        elif deutan and ua == deutan:
             result = "deutan"
             deutan_point = 1
         elif sees_nothing:
@@ -919,10 +921,12 @@ def _score_plate(plate: dict, user_answer: str) -> dict:
         if ua == normal:
             result = "normal"
             normal_point = 1
+        elif protan and deutan and protan == deutan and ua == protan:
+            result = "colorblind"
         elif protan and ua == protan:
             result = "protan"
             protan_point = 1
-        elif deutan and deutan != protan and ua == deutan:
+        elif deutan and ua == deutan:
             result = "deutan"
             deutan_point = 1
 
@@ -1012,31 +1016,31 @@ def build_ishihara_diagnosis(
     return "Possible Color Vision Deficiency (borderline result)"
 
 
-# Farnsworth D-15 — cap definitions & scoring
+# Farnsworth D-15 — Munsell-calibrated clinical sRGB caps & confusion axes
 D15_CAPS = [
-    {"id": 0, "label": "Cap 0", "hex": "#9351d6"},
-    {"id": 1, "label": "Cap 1", "hex": "#c44dd4"},
-    {"id": 2, "label": "Cap 2", "hex": "#d64daa"},
-    {"id": 3, "label": "Cap 3", "hex": "#d64d72"},
-    {"id": 4, "label": "Cap 4", "hex": "#d64d4d"},
-    {"id": 5, "label": "Cap 5", "hex": "#d6804d"},
-    {"id": 6, "label": "Cap 6", "hex": "#d6b94d"},
-    {"id": 7, "label": "Cap 7", "hex": "#b8d64d"},
-    {"id": 8, "label": "Cap 8", "hex": "#7ad64d"},
-    {"id": 9, "label": "Cap 9", "hex": "#4dd66b"},
-    {"id": 10, "label": "Cap 10", "hex": "#4dd6a6"},
-    {"id": 11, "label": "Cap 11", "hex": "#4dd6d6"},
-    {"id": 12, "label": "Cap 12", "hex": "#4da6d6"},
-    {"id": 13, "label": "Cap 13", "hex": "#4d72d6"},
-    {"id": 14, "label": "Cap 14", "hex": "#6b4dd6"},
-    {"id": 15, "label": "Cap 15", "hex": "#5e4dd6"},
+    {"id": 0, "label": "Cap 0", "hex": "#3776a1"},
+    {"id": 1, "label": "Cap 1", "hex": "#38829b"},
+    {"id": 2, "label": "Cap 2", "hex": "#398a90"},
+    {"id": 3, "label": "Cap 3", "hex": "#3a9080"},
+    {"id": 4, "label": "Cap 4", "hex": "#47926f"},
+    {"id": 5, "label": "Cap 5", "hex": "#5e915c"},
+    {"id": 6, "label": "Cap 6", "hex": "#7a8d4b"},
+    {"id": 7, "label": "Cap 7", "hex": "#948647"},
+    {"id": 8, "label": "Cap 8", "hex": "#aa7c4e"},
+    {"id": 9, "label": "Cap 9", "hex": "#b8725b"},
+    {"id": 10, "label": "Cap 10", "hex": "#be6c6c"},
+    {"id": 11, "label": "Cap 11", "hex": "#bb6a7f"},
+    {"id": 12, "label": "Cap 12", "hex": "#b16b92"},
+    {"id": 13, "label": "Cap 13", "hex": "#9e6fa3"},
+    {"id": 14, "label": "Cap 14", "hex": "#8774ad"},
+    {"id": 15, "label": "Cap 15", "hex": "#6e78b0"},
 ]
 CORRECT_D15_ORDER = list(range(16))
 
 D15_CONFUSION_AXES = {
-    "Protan": (frozenset({1, 2}), frozenset({9, 10})),
-    "Deutan": (frozenset({3, 4}), frozenset({11, 12})),
-    "Tritan": (frozenset({5, 6}), frozenset({13, 14})),
+    "Protan": (frozenset({1, 2}), frozenset({12, 13})),
+    "Deutan": (frozenset({4, 5}), frozenset({10, 11})),
+    "Tritan": (frozenset({6, 7}), frozenset({14, 15})),
 }
 
 
@@ -1053,7 +1057,7 @@ def _count_crossings(user_order: list) -> dict:
 
         for axis_name, (pole1, pole2) in D15_CONFUSION_AXES.items():
             def near(cap_id, pole):
-                return any(abs(cap_id - p) <= 2 for p in pole)
+                return any(abs(cap_id - p) <= 1 for p in pole)
 
             if (near(a, pole1) and near(b, pole2)) or (
                 near(a, pole2) and near(b, pole1)
@@ -1163,22 +1167,22 @@ def _build_tiles(group_colors):
 _RG_PLATE_GROUPS = [
     ["#c0392b", "#e74c3c", "#e55039", "#d32f2f", "#f44336", "#b71c1c", "#ef9a9a", "#ef5350", "#c62828"],
     ["#27ae60", "#2ecc71", "#43a047", "#388e3c", "#66bb6a", "#1b5e20", "#a5d6a7", "#4caf50", "#2e7d32"],
-    ["#1565c0", "#1976d2", "#1e88e5", "#2196f3", "#42a5f5", "#0d47a1", "#90caf9", "#64b5f6", "#1565c0"],
-    ["#6a1b9a", "#7b1fa2", "#8e24aa", "#9c27b0", "#ab47bc", "#4a148c", "#ce93d8", "#ba68c8", "#7b1fa2"],
+    ["#1565c0", "#1976d2", "#1e88e5", "#2196f3", "#42a5f5", "#0d47a1", "#90caf9", "#64b5f6", "#2979ff"],
+    ["#6a1b9a", "#7b1fa2", "#8e24aa", "#9c27b0", "#ab47bc", "#4a148c", "#ce93d8", "#ba68c8", "#8e44ad"],
 ]
 
 _BY_PLATE_GROUPS = [
-    ["#1565c0", "#1976d2", "#1e88e5", "#2196f3", "#42a5f5", "#0d47a1", "#90caf9", "#64b5f6", "#1565c0"],
-    ["#f9a825", "#f57f17", "#ffb300", "#ffa000", "#ff8f00", "#e65100", "#ffe082", "#ffca28", "#ff8f00"],
+    ["#1565c0", "#1976d2", "#1e88e5", "#2196f3", "#42a5f5", "#0d47a1", "#90caf9", "#64b5f6", "#2979ff"],
+    ["#f9a825", "#f57f17", "#ffb300", "#ffa000", "#ff8f00", "#e65100", "#ffe082", "#ffca28", "#fb8c00"],
     ["#c0392b", "#e74c3c", "#e55039", "#d32f2f", "#f44336", "#b71c1c", "#ef9a9a", "#ef5350", "#c62828"],
     ["#27ae60", "#2ecc71", "#43a047", "#388e3c", "#66bb6a", "#1b5e20", "#a5d6a7", "#4caf50", "#2e7d32"],
 ]
 
 _CONTROL_PLATE_GROUPS = [
     ["#c0392b", "#e74c3c", "#e55039", "#d32f2f", "#f44336", "#b71c1c", "#ef9a9a", "#ef5350", "#c62828"],
-    ["#1565c0", "#1976d2", "#1e88e5", "#2196f3", "#42a5f5", "#0d47a1", "#90caf9", "#64b5f6", "#1565c0"],
+    ["#1565c0", "#1976d2", "#1e88e5", "#2196f3", "#42a5f5", "#0d47a1", "#90caf9", "#64b5f6", "#2979ff"],
     ["#27ae60", "#2ecc71", "#43a047", "#388e3c", "#66bb6a", "#1b5e20", "#a5d6a7", "#4caf50", "#2e7d32"],
-    ["#f9a825", "#f57f17", "#ffb300", "#ffa000", "#ff8f00", "#e65100", "#ffe082", "#ffca28", "#ff8f00"],
+    ["#f9a825", "#f57f17", "#ffb300", "#ffa000", "#ff8f00", "#e65100", "#ffe082", "#ffca28", "#fb8c00"],
 ]
 
 MOSAIC_PLATES = [
