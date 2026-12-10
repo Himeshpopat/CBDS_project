@@ -656,6 +656,42 @@ def init_db():
         "ON otp_codes(email, purpose, created_at)"
     )
 
+    # 6. Normalize legacy lowercase diagnosis strings in existing records
+    legacy_diag_map = {
+        "Test Inconclusive (user may not have understood the task)": "Test Inconclusive (Control Plate Accuracy Below Threshold)",
+        "Possible Color Vision Deficiency (borderline result)": "Possible Color Vision Deficiency (Borderline Result)",
+        "Mild Color Vision Deficiency (type unclear)": "Mild Color Vision Deficiency (Axis Unclear)",
+        "Red-Green Color Vision Deficiency (type unclear)": "Red-Green Color Vision Deficiency (Axis Unclear)",
+        "Near Normal Color Vision (minor arrangement errors)": "Near Normal Color Vision (Minor Arrangement Errors)",
+        "Borderline Color Vision — single confusion-axis crossing detected": "Borderline Color Vision — Single Confusion-Axis Crossing Detected",
+        "Mild Color Vision Anomaly — axis unclear; clinical testing recommended": "Mild Color Vision Anomaly — Axis Unclear; Clinical Evaluation Recommended",
+        "General Color Vision Deficiency (multiple axes affected)": "General Color Vision Deficiency (Multiple Axes Affected)",
+        "Significant Blue-Yellow Color Vision Deficiency (Tritanopia/Tritanomaly)": "Significant Blue-Yellow Color Vision Deficiency (Tritanopia or Tritanomaly)",
+        "Protanopia (Severe Red-Green Deficiency — Red blind)": "Protanopia (Severe Red-Green Deficiency — Red Blind)",
+        "Deuteranopia (Severe Red-Green Deficiency — Green blind)": "Deuteranopia (Severe Red-Green Deficiency — Green Blind)",
+        "Protanomaly (Moderate Red-Green Deficiency — Red weak)": "Protanomaly (Moderate Red-Green Deficiency — Red Weak)",
+        "Deuteranomaly (Moderate Red-Green Deficiency — Green weak)": "Deuteranomaly (Moderate Red-Green Deficiency — Green Weak)",
+    }
+    for old_d, new_d in legacy_diag_map.items():
+        c.execute(
+            "UPDATE test_results SET diagnosis = ? WHERE diagnosis = ?",
+            (new_d, old_d),
+        )
+    stale_rows = c.execute(
+        "SELECT id, diagnosis, report_data FROM test_results WHERE report_data IS NOT NULL"
+    ).fetchall()
+    for r in stale_rows:
+        try:
+            rep = json.loads(r["report_data"])
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if isinstance(rep, dict) and rep.get("diagnosis") in legacy_diag_map:
+            rep["diagnosis"] = legacy_diag_map[rep["diagnosis"]]
+            c.execute(
+                "UPDATE test_results SET report_data = ? WHERE id = ?",
+                (json.dumps(rep), r["id"]),
+            )
+
     conn.commit()
     conn.close()
 
