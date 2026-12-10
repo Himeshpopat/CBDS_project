@@ -43,8 +43,6 @@
     const original = document.getElementById("originalImage");
     const simulated = document.getElementById("simulatedImage");
     const visionType = document.getElementById("visionType");
-    const applyBtn = document.getElementById("simApplyBtn");
-    const resetBtn = document.getElementById("simResetBtn");
     const simErr = document.getElementById("simUploadError");
 
     if (!upload || !original || !simulated) return;
@@ -211,23 +209,8 @@
       });
     }
 
-    if (applyBtn) {
-      applyBtn.addEventListener("click", applySimulation);
-    }
-
     if (visionType) {
       visionType.addEventListener("change", applySimulation);
-    }
-
-    if (resetBtn) {
-      resetBtn.addEventListener("click", function () {
-        setVisionSelection("normal");
-        simulated.style.filter = "none";
-        revokeSimUrl();
-        if (currentOrigUrl) {
-          simulated.src = currentOrigUrl;
-        }
-      });
     }
   });
 })();

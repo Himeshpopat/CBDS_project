@@ -74,11 +74,28 @@ body::after {
   font-weight: 800;
   letter-spacing: 0.9px;
   text-transform: uppercase;
-  color: white;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  background: linear-gradient(90deg, #ff6b6b 0%, #ffc83c 38%, #4facfe 72%, #38f9d7 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: #ffc83c;
+  filter: drop-shadow(0 2px 8px rgba(79, 172, 254, 0.22));
+  transition: opacity 0.2s ease;
+}
+
+.main-nav .logo:hover {
+  opacity: 0.92;
+}
+
+body.bw-mode .main-nav .logo {
+  background: none;
+  -webkit-text-fill-color: #fff;
+  color: #fff;
+  filter: none;
 }
 
 .nav-links {
@@ -791,7 +808,7 @@ body.bw-mode .mobile-mode-btn .icon-sun { display: block; }
   .main-nav {
     box-sizing: border-box;
     width: 100%;
-    padding: 9px 12px;
+    padding: 9px 10px;
     justify-content: space-between;
     align-items: center;
     flex-wrap: nowrap;
@@ -801,8 +818,10 @@ body.bw-mode .mobile-mode-btn .icon-sun { display: block; }
     order: 2;
     flex: 1;
     min-width: 0;
-    font-size: clamp(11.5px, 3.4vw, 15px);
-    letter-spacing: 0.2px;
+    margin-left: auto;
+    justify-content: flex-end;
+    font-size: clamp(11px, 3.25vw, 15px);
+    letter-spacing: 0.25px;
     line-height: 1.2;
     text-align: right;
     white-space: nowrap;

@@ -9,7 +9,15 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 18px;
+        gap: 22px;
+    }
+
+    .sim-header .eyebrow {
+        margin-bottom: 12px;
+    }
+
+    .sim-header h1 {
+        margin-bottom: 0;
     }
 
     .sim-toolbar {
@@ -65,6 +73,7 @@
         box-shadow: none;
         position: relative;
         box-sizing: border-box;
+        white-space: nowrap;
     }
 
     .sim-select-trigger:hover {
@@ -193,7 +202,8 @@
     .image-preview-area img[src=""] { display: none; }
 
     @media (max-width: 768px) {
-        .sim-wrapper { gap: 14px; }
+        .sim-wrapper { gap: 20px; }
+        .sim-header .eyebrow { margin-bottom: 12px; }
         .sim-wrapper h1 {
             font-size: clamp(1.12rem, 4.7vw, 1.45rem);
             white-space: nowrap;
@@ -210,14 +220,14 @@
         }
         .upload-btn-label {
             padding: 9px 10px;
-            font-size: 12.5px;
+            font-size: clamp(11px, 2.9vw, 12.5px);
             white-space: nowrap;
             justify-content: center;
         }
         .sim-select-wrap { min-width: 0; width: 100%; }
-        .sim-select-trigger { padding: 9px 28px 9px 14px; font-size: 13px; }
+        .sim-select-trigger { padding: 9px 26px 9px 10px; font-size: clamp(10.8px, 2.85vw, 13px); }
+        .sim-select-trigger svg { right: 10px; }
         .sim-select-menu { left: auto; right: 0; transform: none; }
-        .sim-btn { width: 100%; padding: 10px 12px; font-size: 14px; }
         .image-box { height: 210px; padding: 14px; }
     }
 </style>
@@ -225,7 +235,7 @@
 
 {% block content %}
 <section class="hero test-hero sim-wrapper">
-    <div>
+    <div class="sim-header">
         <span class="eyebrow">Live Perception Preview</span>
         <h1>Color Vision Simulation</h1>
     </div>
@@ -254,9 +264,6 @@
                 <option value="tritanopia">Tritanopia (Blue-Yellow)</option>
             </select>
         </div>
-
-        <button type="button" class="sim-btn" id="simApplyBtn">Apply</button>
-        <button type="button" class="sim-btn" id="simResetBtn" style="background: transparent; border: 1.5px solid rgba(255,255,255,0.35);">Reset</button>
     </div>
 
     <p id="simUploadError" style="display:none; color:#ff8a80; font-size:13.5px; margin:0;" role="alert"></p>
