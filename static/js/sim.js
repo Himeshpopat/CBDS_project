@@ -186,7 +186,10 @@
         }
         return;
       }
-      if (simErr) simErr.style.display = "none";
+      if (simErr) {
+        simErr.style.display = "none";
+        simErr.style.color = "#ff8a80";
+      }
 
       if (currentOrigUrl) URL.revokeObjectURL(currentOrigUrl);
       revokeSimUrl();
@@ -264,6 +267,11 @@
           sevRange.value = String(simPreset.severity);
         }
         applySimulation();
+        if (!currentOrigUrl && simErr) {
+          simErr.style.color = "#ffc83c";
+          simErr.textContent = "Profile preset loaded! Please select an image above to preview it.";
+          simErr.style.display = "block";
+        }
       });
     }
 

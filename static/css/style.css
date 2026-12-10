@@ -70,20 +70,20 @@ body::after {
 }
 
 .main-nav .logo {
-  font-size: 21.5px;
+  font-size: 19px;
   font-weight: 800;
-  letter-spacing: 0.9px;
+  letter-spacing: 0.6px;
   text-transform: uppercase;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: linear-gradient(90deg, #ff6b6b 0%, #ffc83c 38%, #4facfe 72%, #38f9d7 100%);
+  background: linear-gradient(90deg, #ffffff 0%, #ffe082 65%, #ffc83c 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
   color: #ffc83c;
-  filter: drop-shadow(0 2px 8px rgba(79, 172, 254, 0.22));
+  filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.35));
   transition: opacity 0.2s ease;
 }
 
@@ -134,7 +134,7 @@ body.bw-mode .main-nav .logo {
 }
 
 .test-heading-gap {
-  margin-bottom: 52px;
+  margin-bottom: 30px;
 }
 
 .inline-field-error {
@@ -859,66 +859,79 @@ body.bw-mode .mobile-mode-btn .icon-sun {
 
 .dr-banner {
   width: 100%;
-  margin: 0 auto 20px;
-  padding: 12px 16px;
-  border-radius: 14px;
+  margin: 0 auto 22px;
+  padding: 14px 20px;
+  border-radius: 16px;
   text-align: left;
   box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .dr-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
   flex-wrap: wrap;
 }
 
 .dr-summary {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
-  font-size: 13.5px;
+  font-size: 15px;
 }
 
 .dr-dot {
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
   background: #94a3b8;
   flex-shrink: 0;
+  box-shadow: 0 0 8px rgba(148, 163, 184, 0.4);
 }
 
 .dr-banner[data-tone="good"] .dr-dot {
   background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.55);
 }
 
 .dr-banner[data-tone="warn"] .dr-dot {
   background: #fbbf24;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.55);
 }
 
 .dr-title {
   font-weight: 700;
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.94);
 }
 
 .dr-status-pill {
   font-weight: 600;
+  font-size: 13.5px;
+  padding: 3px 11px;
+  border-radius: 999px;
   color: #cbd5e1;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid rgba(148, 163, 184, 0.28);
 }
 
 .dr-banner[data-tone="good"] .dr-status-pill {
   color: #6ee7b7;
+  background: rgba(52, 211, 153, 0.14);
+  border-color: rgba(52, 211, 153, 0.35);
 }
 
 .dr-banner[data-tone="warn"] .dr-status-pill {
   color: #fcd34d;
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.35);
 }
 
 .dr-toggle-btn {
-  padding: 6px 14px;
-  font-size: 12.5px;
+  padding: 7px 16px;
+  font-size: 13.5px;
   font-weight: 600;
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.1);
@@ -934,49 +947,53 @@ body.bw-mode .mobile-mode-btn .icon-sun {
 }
 
 .dr-body {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .dr-note {
-  margin: 0 0 12px;
-  font-size: 12.5px;
-  color: rgba(255, 255, 255, 0.75);
-  line-height: 1.45;
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.8);
+  line-height: 1.5;
 }
 
 .dr-steps-row {
   display: flex;
-  gap: 18px;
+  gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .dr-patch-group {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .dr-patch-label {
-  font-size: 11.5px;
+  font-size: 12.5px;
   text-transform: uppercase;
   letter-spacing: 0.6px;
-  color: rgba(255, 255, 255, 0.68);
-  font-weight: 600;
+  color: rgba(255, 255, 255, 0.78);
+  font-weight: 700;
 }
 
 .dr-patches {
   display: inline-flex;
   border-radius: 6px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.28);
 }
 
 .dr-patch {
-  width: 24px;
-  height: 20px;
+  width: 30px;
+  height: 24px;
   display: block;
 }
 
@@ -989,19 +1006,31 @@ body.bw-mode .mobile-mode-btn .icon-sun {
 .dr-check-item {
   display: flex;
   align-items: center;
-  gap: 9px;
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.9);
+  gap: 11px;
+  padding: 9px 13px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 14.5px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.92);
   cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.dr-check-item:hover {
+  background: rgba(255, 255, 255, 0.075);
+  border-color: rgba(79, 172, 254, 0.35);
 }
 
 .dr-check-item input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   margin: 0;
   padding: 0;
   accent-color: #4facfe;
   flex-shrink: 0;
+  cursor: pointer;
 }
 
 /* ================= RESPONSIVE ================= */
@@ -1023,7 +1052,7 @@ body.bw-mode .mobile-mode-btn .icon-sun {
     min-width: 0;
     margin-left: auto;
     justify-content: flex-end;
-    font-size: clamp(11px, 3.1vw, 14.5px);
+    font-size: clamp(12.2px, 3.45vw, 15.5px);
     letter-spacing: 0.15px;
     line-height: 1.2;
     text-align: right;
@@ -1213,7 +1242,51 @@ body.bw-mode .mobile-mode-btn .icon-sun {
 
 @media (max-width: 640px) {
   .test-heading-gap {
-    margin-bottom: 20px;
+    margin-bottom: 22px;
+  }
+
+  .dr-banner {
+    padding: 10px 12px;
+    margin-bottom: 16px;
+  }
+
+  .dr-top {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .dr-summary {
+    flex-wrap: nowrap;
+    font-size: 12.5px;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .dr-title {
+    white-space: nowrap;
+  }
+
+  .dr-title-full {
+    display: none;
+  }
+
+  .dr-status-pill {
+    font-size: 11.5px;
+    padding: 3px 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dr-toggle-btn {
+    padding: 6px 10px;
+    font-size: 12px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .dr-check-item {
+    font-size: 13.5px;
   }
 
   input,

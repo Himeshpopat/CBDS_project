@@ -160,7 +160,7 @@
         <div class="summary-grid">
             <div class="glass-panel metric-card">
                 <h2>{{ d.normal_score or s.correct or 0 }} / {{ d.total_questions or s.total or 0 }}</h2>
-                <p>Score ({{ d.percentage or 0 }}% Accuracy)</p>
+                <p>({{ d.percentage or 0 }}% Accuracy)</p>
             </div>
             <div class="glass-panel metric-card">
                 <h2>{{ d.protan_score or 0 }}</h2>

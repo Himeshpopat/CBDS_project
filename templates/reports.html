@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 
 {% block title %}My Reports - Color Vision Deficiency Detector{% endblock %}
-{% block meta_description %}Review your personal color vision screening history, view diagnosis trends, and export hospital-grade PDF reports.{% endblock %}
+{% block meta_description %}Review your personal color vision screening history, view diagnosis trends, and export
+hospital-grade PDF reports.{% endblock %}
 
 {% block head_extra %}
 <style>
@@ -12,11 +13,29 @@
         margin: 0 0 28px;
     }
 
-    .stat-card { padding: 22px 18px; border-radius: 18px; text-align: center; }
-    .stat-card h2 { margin: 0; font-size: 2.05em; color: #ffc83c; }
-    .stat-card p { margin: 8px 0 0; font-size: 14px; color: rgba(255, 255, 255, 0.85); }
+    .stat-card {
+        padding: 22px 18px;
+        border-radius: 18px;
+        text-align: center;
+    }
 
-    .reports-table-container { width: 100%; margin: 0 auto 28px; padding: 24px 28px; }
+    .stat-card h2 {
+        margin: 0;
+        font-size: 2.05em;
+        color: #ffc83c;
+    }
+
+    .stat-card p {
+        margin: 8px 0 0;
+        font-size: 14px;
+        color: rgba(255, 255, 255, 0.85);
+    }
+
+    .reports-table-container {
+        width: 100%;
+        margin: 0 auto 28px;
+        padding: 24px 28px;
+    }
 
     .reports-table-container h3,
     .chart-container h3 {
@@ -28,7 +47,11 @@
         color: #ffc83c;
     }
 
-    .reports-table { width: 100%; border-collapse: collapse; }
+    .reports-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
     .reports-table th,
     .reports-table td {
         padding: 13px 14px;
@@ -46,8 +69,13 @@
         letter-spacing: 0.5px;
     }
 
-    .reports-table tr:hover { background: rgba(255, 255, 255, 0.05); }
-    .reports-table tr.clickable { cursor: pointer; }
+    .reports-table tr:hover {
+        background: rgba(255, 255, 255, 0.05);
+    }
+
+    .reports-table tr.clickable {
+        cursor: pointer;
+    }
 
     .inline-delete-box {
         margin-top: 8px;
@@ -66,7 +94,10 @@
         color: #fff;
     }
 
-    .btn-cancel-sm:hover { background: rgba(255, 255, 255, 0.1); box-shadow: none; }
+    .btn-cancel-sm:hover {
+        background: rgba(255, 255, 255, 0.1);
+        box-shadow: none;
+    }
 
     .charts-row {
         display: grid;
@@ -84,9 +115,24 @@
         box-sizing: border-box;
     }
 
-    .chart-canvas-wrap { flex: 1; min-height: 220px; width: 100%; position: relative; }
-    .empty-state { text-align: center; padding: 28px 20px; }
-    .empty-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .chart-canvas-wrap {
+        flex: 1;
+        min-height: 220px;
+        width: 100%;
+        position: relative;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 28px 20px;
+    }
+
+    .empty-actions {
+        display: flex;
+        gap: 12px;
+        justify-content: center;
+        flex-wrap: wrap;
+    }
 
     .badge {
         display: inline-block;
@@ -97,27 +143,221 @@
         text-transform: uppercase;
         letter-spacing: 0.4px;
     }
-    .badge-ishihara { background: rgba(255, 152, 0, 0.2); color: #ffb74d; }
-    .badge-d15      { background: rgba(33, 150, 243, 0.2); color: #64b5f6; }
-    .badge-mosaic   { background: rgba(156, 39, 176, 0.2); color: #ce93d8; }
 
-    .reports-danger-zone { max-width: 100%; margin-top: 0; }
+    .badge-ishihara {
+        background: rgba(255, 152, 0, 0.2);
+        color: #ffb74d;
+    }
+
+    .badge-d15 {
+        background: rgba(33, 150, 243, 0.2);
+        color: #64b5f6;
+    }
+
+    .badge-mosaic {
+        background: rgba(156, 39, 176, 0.2);
+        color: #ce93d8;
+    }
+
+    .reports-danger-zone {
+        max-width: 100%;
+        margin-top: 0;
+    }
+
+    .reports-h1 {
+        margin-top: 10px;
+        margin-bottom: 34px;
+    }
+
+    .ur-summary-card {
+        padding: 22px 26px;
+        margin: 0 auto 26px;
+        text-align: left;
+    }
+
+    .ur-head-row {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 6px;
+    }
+
+    .ur-count-pill {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+        color: #4facfe;
+        background: rgba(79, 172, 254, 0.14);
+        border: 1px solid rgba(79, 172, 254, 0.3);
+        padding: 4px 10px;
+        border-radius: 999px;
+    }
+
+    .ur-summary-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 16px;
+    }
+
+    .ur-summary-info {
+        flex: 1;
+        min-width: 240px;
+    }
+
+    .ur-summary-info h2 {
+        margin: 6px 0 8px;
+        font-size: 19px;
+        color: #ffc83c;
+        line-height: 1.3;
+    }
+
+    .ur-summary-info p {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.5;
+        color: rgba(255, 255, 255, 0.85);
+    }
+
+    .ur-summary-actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    .ur-btn-primary {
+        padding: 9px 16px;
+        font-size: 13.5px;
+        white-space: nowrap;
+    }
+
+    .ur-btn-secondary {
+        padding: 9px 16px;
+        font-size: 13.5px;
+        white-space: nowrap;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        box-shadow: none;
+    }
 
     @media (max-width: 768px) {
-        .stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-        .stat-card { padding: 12px 6px; border-radius: 14px; }
-        .stat-card h2 { font-size: 1.35em; }
-        .stat-card p { font-size: 11px; line-height: 1.25; margin-top: 4px; }
-        .charts-row { grid-template-columns: minmax(0, 1fr); }
-        .reports-table-container, .chart-container { padding: 18px 14px; }
-        .reports-table { min-width: 650px; }
-        .reports-table th, .reports-table td { padding: 10px 10px; font-size: 13px; }
-        .reports-table th:nth-child(1), .reports-table td:nth-child(1),
-        .reports-table th:nth-child(2), .reports-table td:nth-child(2),
-        .reports-table th:nth-child(3), .reports-table td:nth-child(3),
-        .reports-table th:nth-child(5), .reports-table td:nth-child(5),
-        .reports-table th:nth-child(6), .reports-table td:nth-child(6) { white-space: nowrap; }
-        .reports-table th:nth-child(4), .reports-table td:nth-child(4) { min-width: 210px; }
+        .reports-h1 {
+            margin-top: 10px;
+            margin-bottom: 26px !important;
+        }
+
+        .stats-grid {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 8px;
+            margin-bottom: 22px;
+        }
+
+        .stat-card {
+            padding: 12px 6px;
+            border-radius: 14px;
+        }
+
+        .stat-card h2 {
+            font-size: 1.35em;
+        }
+
+        .stat-card p {
+            font-size: 11px;
+            line-height: 1.25;
+            margin-top: 4px;
+        }
+
+        .ur-summary-card {
+            padding: 18px 16px;
+            margin-bottom: 22px;
+            border-radius: 18px;
+        }
+
+        .ur-summary-row {
+            gap: 14px;
+        }
+
+        .ur-head-row {
+            display: flex;
+            width: 100%;
+            justify-content: space-between;
+            align-items: center;
+            padding-bottom: 10px;
+            margin-bottom: 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .ur-summary-info {
+            min-width: 0;
+            width: 100%;
+        }
+
+        .ur-summary-info h2 {
+            font-size: 17.5px;
+            margin: 0 0 8px;
+        }
+
+        .ur-summary-info p {
+            font-size: 13.5px;
+            line-height: 1.55;
+        }
+
+        .ur-summary-actions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            width: 100%;
+        }
+
+        .ur-btn-primary,
+        .ur-btn-secondary {
+            width: 100%;
+            padding: 11px 10px;
+            font-size: 13.5px;
+            font-weight: 600;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .charts-row {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .reports-table-container,
+        .chart-container {
+            padding: 18px 14px;
+        }
+
+        .reports-table {
+            min-width: 650px;
+        }
+
+        .reports-table th,
+        .reports-table td {
+            padding: 10px 10px;
+            font-size: 13px;
+        }
+
+        .reports-table th:nth-child(1),
+        .reports-table td:nth-child(1),
+        .reports-table th:nth-child(2),
+        .reports-table td:nth-child(2),
+        .reports-table th:nth-child(3),
+        .reports-table td:nth-child(3),
+        .reports-table th:nth-child(5),
+        .reports-table td:nth-child(5),
+        .reports-table th:nth-child(6),
+        .reports-table td:nth-child(6) {
+            white-space: nowrap;
+        }
+
+        .reports-table th:nth-child(4),
+        .reports-table td:nth-child(4) {
+            min-width: 210px;
+        }
     }
 </style>
 {% endblock %}
@@ -125,19 +365,19 @@
 {% block content %}
 <section class="hero">
     {% with messages = get_flashed_messages(with_categories=true) %}
-      {% if messages %}
-        {% for category, message in messages %}
-        <div class="flash-banner flash-{{ category }}">{{ message }}</div>
-        {% endfor %}
-      {% endif %}
+    {% if messages %}
+    {% for category, message in messages %}
+    <div class="flash-banner flash-{{ category }}">{{ message }}</div>
+    {% endfor %}
+    {% endif %}
     {% endwith %}
 
-    <h1 style="margin-bottom: 22px;">Reports &amp; Analytics</h1>
+    <h1 class="reports-h1">Reports &amp; Analytics</h1>
 
     <div class="stats-grid">
         <div class="glass-panel stat-card">
             <h2>{{ total_count }}</h2>
-            <p>Total Tests Taken</p>
+            <p>Tests Taken</p>
         </div>
         <div class="glass-panel stat-card">
             <h2>{{ ishihara_count }}</h2>
@@ -154,16 +394,21 @@
     </div>
 
     {% if unified_profile and unified_profile.has_data %}
-    <div class="glass-panel" style="padding: 22px 26px; margin: 0 auto 26px; text-align: left;">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:14px;">
-            <div style="flex:1; min-width: 240px;">
-                <span class="eyebrow" style="margin-bottom: 8px;">Unified Cross-Test Profile &middot; {{ unified_profile.completed_count }}/3 Modalities</span>
-                <h2 style="margin: 4px 0 8px; font-size: 19px; color: #ffc83c;">{{ unified_profile.consensus_title }}</h2>
-                <p style="margin: 0; font-size: 13.5px; line-height: 1.5; color: rgba(255,255,255,0.84);">{{ unified_profile.clinical_explanation }}</p>
+    <div class="glass-panel ur-summary-card">
+        <div class="ur-summary-row">
+            <div class="ur-summary-info">
+                <div class="ur-head-row">
+                    <span class="eyebrow" style="margin-bottom: 0;">Unified Profile</span>
+                    <span class="ur-count-pill">{{ unified_profile.completed_count }}/3 Tests</span>
+                </div>
+                <h2>{{ unified_profile.consensus_title }}</h2>
+                <p>{{ unified_profile.clinical_explanation }}</p>
             </div>
-            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-                <button type="button" data-href="{{ url_for('unified_report') }}" style="padding: 9px 16px; font-size: 13.5px;">View Unified Report</button>
-                <button type="button" data-href="{{ url_for('download_unified_report') }}" style="padding: 9px 16px; font-size: 13.5px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.28); box-shadow:none;">Download Unified PDF</button>
+            <div class="ur-summary-actions">
+                <button type="button" class="ur-btn-primary" data-href="{{ url_for('unified_report') }}">View
+                    Report</button>
+                <button type="button" class="ur-btn-secondary"
+                    data-href="{{ url_for('download_unified_report') }}">Download PDF</button>
             </div>
         </div>
     </div>
@@ -173,54 +418,61 @@
         <h3>Test History</h3>
         {% if tests %}
         <div class="table-scroll">
-        <table class="reports-table">
-            <thead>
-                <tr>
-                    <th>Test</th>
-                    <th>Test Type</th>
-                    <th>Score</th>
-                    <th>Result</th>
-                    <th>Date</th>
-                    {% if session.get('user_id') %}
-                    <th>Manage</th>
-                    {% endif %}
-                </tr>
-            </thead>
-            <tbody>
-                {% for t in tests %}
-                <tr class="clickable" data-href="{{ url_for('report_detail', report_id=t.id) }}">
-                    <td>{{ loop.revindex }}</td>
-                    <td>
-                        <span class="badge badge-{{ t.test_type }}">{{ t.test_type|capitalize }}</span>
-                    </td>
-                    <td>{{ t.score }}/{{ t.total_questions }}</td>
-                    <td>{{ t.diagnosis }}</td>
-                    <td>{{ t.timestamp }}</td>
-                    {% if session.get('user_id') %}
-                    <td>
-                        <button type="button" class="btn-danger-sm toggle-delete-report" data-report-id="{{ t.id }}">Delete</button>
-                        <div class="inline-delete-box" id="del-confirm-{{ t.id }}" style="display:none;">
-                            <form method="POST" action="{{ url_for('delete_report', report_id=t.id) }}" class="inline-confirm-form">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <input type="password" name="password" placeholder="Confirm password" required>
-                                <button type="submit" class="btn-danger-sm">Confirm</button>
-                                <button type="button" class="btn-cancel-sm cancel-delete-report" data-report-id="{{ t.id }}">Cancel</button>
-                            </form>
-                        </div>
-                    </td>
-                    {% endif %}
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+            <table class="reports-table">
+                <thead>
+                    <tr>
+                        <th>Test</th>
+                        <th>Test Type</th>
+                        <th>Score</th>
+                        <th>Result</th>
+                        <th>Date</th>
+                        {% if session.get('user_id') %}
+                        <th>Manage</th>
+                        {% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for t in tests %}
+                    <tr class="clickable" data-href="{{ url_for('report_detail', report_id=t.id) }}">
+                        <td>{{ loop.revindex }}</td>
+                        <td>
+                            <span class="badge badge-{{ t.test_type }}">{{ t.test_type|capitalize }}</span>
+                        </td>
+                        <td>{{ t.score }}/{{ t.total_questions }}</td>
+                        <td>{{ t.diagnosis }}</td>
+                        <td>{{ t.timestamp }}</td>
+                        {% if session.get('user_id') %}
+                        <td>
+                            <button type="button" class="btn-danger-sm toggle-delete-report"
+                                data-report-id="{{ t.id }}">Delete</button>
+                            <div class="inline-delete-box" id="del-confirm-{{ t.id }}" style="display:none;">
+                                <form method="POST" action="{{ url_for('delete_report', report_id=t.id) }}"
+                                    class="inline-confirm-form">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="password" name="password" placeholder="Confirm password" required>
+                                    <button type="submit" class="btn-danger-sm">Confirm</button>
+                                    <button type="button" class="btn-cancel-sm cancel-delete-report"
+                                        data-report-id="{{ t.id }}">Cancel</button>
+                                </form>
+                            </div>
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
         {% else %}
         <div class="empty-state">
-            <p style="margin-bottom: 18px;">No reports yet. Complete an Ishihara, D-15, or Mosaic test to see your results here.</p>
+            <p style="margin-bottom: 18px;">No reports yet. Complete an Ishihara, D-15, or Mosaic test to see your
+                results here.</p>
             <div class="empty-actions">
-                <button type="button" data-href="{{ url_for('test') }}" style="padding: 10px 22px; font-size: 14px;">Take Ishihara Test</button>
-                <button type="button" data-href="{{ url_for('d15') }}" style="padding: 10px 22px; font-size: 14px;">Take D-15 Test</button>
-                <button type="button" data-href="{{ url_for('mosaic') }}" style="padding: 10px 22px; font-size: 14px;">Take Mosaic Test</button>
+                <button type="button" data-href="{{ url_for('test') }}"
+                    style="padding: 10px 22px; font-size: 14px;">Take Ishihara Test</button>
+                <button type="button" data-href="{{ url_for('d15') }}" style="padding: 10px 22px; font-size: 14px;">Take
+                    D-15 Test</button>
+                <button type="button" data-href="{{ url_for('mosaic') }}"
+                    style="padding: 10px 22px; font-size: 14px;">Take Mosaic Test</button>
             </div>
         </div>
         {% endif %}
@@ -247,7 +499,8 @@
     <div class="danger-zone reports-danger-zone">
         <h3>Privacy &amp; Account Controls</h3>
         <p class="privacy-note" style="margin-top:0; max-width:none;">
-            Your screening records belong solely to your account. Deleting your account permanently removes your profile and all associated test results.
+            Your screening records belong solely to your account. Deleting your account permanently removes your profile
+            and all associated test results.
         </p>
         <form method="POST" action="{{ url_for('delete_account') }}" class="inline-confirm-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

@@ -19,12 +19,12 @@
         justify-content: space-between;
         flex-wrap: wrap;
         gap: 12px 20px;
-        margin-bottom: 28px;
+        margin-bottom: 24px;
         text-align: left;
     }
 
     .dash-top-row h1 {
-        margin-bottom: 6px;
+        margin-bottom: 10px;
         text-align: left;
     }
 
@@ -109,11 +109,11 @@
             align-items: center;
             text-align: center;
             gap: 8px;
-            margin-bottom: 22px;
+            margin-bottom: 20px;
         }
-        .dash-top-row .eyebrow { margin-bottom: 12px; }
+        .dash-top-row .eyebrow { margin-bottom: 10px; }
         .dash-top-row h1 { text-align: center; margin-bottom: 12px; line-height: 1.2; }
-        .dash-top-row p { margin-bottom: 14px; line-height: 1.5; }
+        .dash-top-row p { margin-bottom: 16px; line-height: 1.5; }
         .dashboard-grid.compact-row {
             grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 12px;
@@ -125,8 +125,8 @@
         .icon { font-size: 28px; margin-bottom: 6px; }
         .gif { width: 32px; height: 32px; }
         .guest-dash-card { padding: 24px 16px; }
-        .guest-dash-actions { flex-direction: column; }
-        .guest-dash-actions button { width: 100%; }
+        .guest-dash-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .guest-dash-actions button { width: 100%; padding: 11px 10px; font-size: 14px; white-space: nowrap; }
         .history-panel { padding: 12px 12px; }
         .history-panel th, .history-panel td { padding: 8px 8px; font-size: 13px; }
     }

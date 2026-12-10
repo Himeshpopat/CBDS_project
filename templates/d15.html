@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 
 {% block title %}Farnsworth D-15 Test - Color Vision Deficiency Detector{% endblock %}
-{% block meta_description %}Arrange 14 hue discs into a smooth gradient to screen for Protan, Deutan, and Tritan color vision confusion axes.{% endblock %}
+{% block meta_description %}Arrange 14 hue discs into a smooth gradient to screen for Protan, Deutan, and Tritan color
+vision confusion axes.{% endblock %}
 
 {% block head_extra %}
 <style>
@@ -10,42 +11,199 @@
         margin: 32px auto 32px;
     }
 
-    .d15-wrapper { display:flex; flex-direction:column; align-items:center; gap:32px; width:100%; }
+    .d15-wrapper {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 32px;
+        width: 100%;
+    }
 
-    .step-cards { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:16px; width:100%; }
-    .step-card { padding:16px 18px; border-radius:14px; text-align:left; display:flex; gap:11px; align-items:flex-start; }
-    .step-n { background:linear-gradient(135deg,#ff512f,#dd2476); border-radius:50%; width:24px; height:24px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:12px; flex-shrink:0; }
-    .step-t { font-size:13.5px; color:#ccc; line-height:1.45; }
-    .step-t strong { color:#fff; }
+    .step-cards {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+        width: 100%;
+    }
 
-    .tray-box { padding:32px 28px; width:100%; }
-    .tray-label { font-size:12.5px; color:#bbb; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:24px; }
+    .step-card {
+        padding: 16px 18px;
+        border-radius: 14px;
+        text-align: left;
+        display: flex;
+        gap: 11px;
+        align-items: flex-start;
+    }
 
-    .seq-row { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:center; gap:12px; }
-    .seq-slot { display:flex; flex-direction:column; align-items:center; }
+    .step-n {
+        background: linear-gradient(135deg, #ff512f, #dd2476);
+        border-radius: 50%;
+        width: 24px;
+        height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+        font-size: 12px;
+        flex-shrink: 0;
+    }
 
-    .anchor-disc { width:52px; height:52px; border-radius:50%; border:3px solid #ffc83c; box-shadow:0 0 0 3px rgba(255,200,60,0.25), 0 4px 14px rgba(0,0,0,0.5); flex-shrink:0; }
-    .anchor-label { font-size:11px; color:#ffc83c; margin-top:8px; font-weight:600; }
+    .step-t {
+        font-size: 13.5px;
+        color: #ccc;
+        line-height: 1.45;
+    }
 
-    .disc { width:48px; height:48px; border-radius:50%; cursor:grab; border:3px solid rgba(255,255,255,0.25); box-shadow:0 4px 12px rgba(0,0,0,0.4); transition:transform .15s, border-color .15s; flex-shrink:0; touch-action:none; user-select:none; -webkit-user-select:none; }
-    .disc:hover { transform:translateY(-5px) scale(1.1); border-color:rgba(255,255,255,0.7); }
-    .disc.dragging { opacity:0.25; cursor:grabbing; transform:scale(0.95); }
-    .disc.drag-over { border-color:#4facfe; transform:translateY(-6px) scale(1.12); box-shadow:0 0 0 3px rgba(79,172,254,0.35), 0 6px 16px rgba(0,0,0,0.5); }
-    .disc.is-selected { border-color:#ffc83c; transform:translateY(-6px) scale(1.14); box-shadow:0 0 0 3px rgba(255,200,60,0.35), 0 6px 16px rgba(0,0,0,0.5); }
-    .disc-drag-ghost { position:fixed; pointer-events:none; z-index:9999; width:50px; height:50px; border-radius:50%; border:3px solid #fff; box-shadow:0 12px 28px rgba(0,0,0,0.6); transform:translate(-50%, -50%) scale(1.14); }
-    .disc-pos { font-size:11px; color:rgba(255,255,255,0.45); margin-top:8px; font-weight:600; }
+    .step-t strong {
+        color: #fff;
+    }
 
-    .hint { font-size:13.5px; color:#aaa; margin-top:22px; }
+    .tray-box {
+        padding: 32px 28px;
+        width: 100%;
+    }
 
-    .action-row { display:flex; gap:18px; align-items:center; flex-wrap:wrap; justify-content:center; margin-top:4px; }
-    .btn-ghost { background:transparent; border:2px solid rgba(255,255,255,0.3); color:#ddd; padding:11px 28px; font-size:15px; }
-    .btn-ghost:hover { background:rgba(255,255,255,0.08); transform:translateY(-2px); box-shadow:none; }
-    .note { font-size:12.5px; color:rgba(255,255,255,0.6); max-width:640px; line-height:1.5; }
+    .tray-label {
+        font-size: 12.5px;
+        color: #bbb;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        margin-bottom: 24px;
+    }
+
+    .seq-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 12px;
+    }
+
+    .seq-slot {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .anchor-disc {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        border: 3px solid #ffc83c;
+        box-shadow: 0 0 0 3px rgba(255, 200, 60, 0.25), 0 4px 14px rgba(0, 0, 0, 0.5);
+        flex-shrink: 0;
+    }
+
+    .anchor-label {
+        font-size: 11px;
+        color: #ffc83c;
+        margin-top: 8px;
+        font-weight: 600;
+    }
+
+    .disc {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        cursor: grab;
+        border: 3px solid rgba(255, 255, 255, 0.25);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+        transition: transform .15s, border-color .15s;
+        flex-shrink: 0;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+    }
+
+    .disc:hover {
+        transform: translateY(-5px) scale(1.1);
+        border-color: rgba(255, 255, 255, 0.7);
+    }
+
+    .disc.dragging {
+        opacity: 0.25;
+        cursor: grabbing;
+        transform: scale(0.95);
+    }
+
+    .disc.drag-over {
+        border-color: #4facfe;
+        transform: translateY(-6px) scale(1.12);
+        box-shadow: 0 0 0 3px rgba(79, 172, 254, 0.35), 0 6px 16px rgba(0, 0, 0, 0.5);
+    }
+
+    .disc.is-selected {
+        border-color: #ffc83c;
+        transform: translateY(-6px) scale(1.14);
+        box-shadow: 0 0 0 3px rgba(255, 200, 60, 0.35), 0 6px 16px rgba(0, 0, 0, 0.5);
+    }
+
+    .disc-drag-ghost {
+        position: fixed;
+        pointer-events: none;
+        z-index: 9999;
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        border: 3px solid #fff;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+        transform: translate(-50%, -50%) scale(1.14);
+    }
+
+    .disc-pos {
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.45);
+        margin-top: 8px;
+        font-weight: 600;
+    }
+
+    .hint {
+        font-size: 13.5px;
+        color: #aaa;
+        margin-top: 22px;
+    }
+
+    .action-row {
+        display: flex;
+        gap: 18px;
+        align-items: center;
+        flex-wrap: wrap;
+        justify-content: center;
+        margin-top: 4px;
+    }
+
+    .btn-ghost {
+        background: transparent;
+        border: 2px solid rgba(255, 255, 255, 0.3);
+        color: #ddd;
+        padding: 11px 28px;
+        font-size: 15px;
+    }
+
+    .btn-ghost:hover {
+        background: rgba(255, 255, 255, 0.08);
+        transform: translateY(-2px);
+        box-shadow: none;
+    }
+
+    .note {
+        font-size: 12.5px;
+        color: rgba(255, 255, 255, 0.6);
+        max-width: 640px;
+        line-height: 1.5;
+    }
 
     @media(max-width:900px) {
-        .step-cards { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+        .step-cards {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
     }
-    .d15-submit-btn { padding: 11px 28px; font-size: 15px; }
+
+    .d15-submit-btn {
+        padding: 11px 28px;
+        font-size: 15px;
+    }
+
     @media(max-width:600px) {
         .step-cards {
             grid-template-columns: minmax(0, 1fr);
@@ -56,10 +214,12 @@
             border: 1px solid rgba(255, 255, 255, 0.12);
             box-sizing: border-box;
         }
+
         body.bw-mode .step-cards {
             background: #111;
             border-color: #444;
         }
+
         .step-card,
         body.bw-mode .step-card {
             padding: 2px 0;
@@ -70,19 +230,73 @@
             box-shadow: none !important;
             border-radius: 0 !important;
         }
-        .step-n { width: 20px; height: 20px; font-size: 11px; flex-shrink: 0; margin-top: 2px; }
-        .step-t { font-size: 12.5px; line-height: 1.35; }
-        .disc { width: 42px; height: 42px; }
-        .anchor-disc { width: 44px; height: 44px; }
-        .tray-box { padding: 18px 10px; }
-        .tray-label { font-size: 11.5px; letter-spacing: 0.8px; margin-bottom: 14px; }
-        .seq-row { gap: 8px; }
-        .action-row { width: 100%; flex-wrap: nowrap; gap: 10px; }
-        .action-row button { flex: 1; width: auto; display: inline-flex; align-items: center; justify-content: center; text-align: center; padding: 11px 10px; font-size: 13.5px; white-space: nowrap; }
+
+        .step-n {
+            width: 20px;
+            height: 20px;
+            font-size: 11px;
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+
+        .step-t {
+            font-size: 12.5px;
+            line-height: 1.35;
+        }
+
+        .disc {
+            width: 42px;
+            height: 42px;
+        }
+
+        .anchor-disc {
+            width: 44px;
+            height: 44px;
+        }
+
+        .tray-box {
+            padding: 18px 10px;
+        }
+
+        .tray-label {
+            font-size: 11.5px;
+            letter-spacing: 0.8px;
+            margin-bottom: 14px;
+        }
+
+        .seq-row {
+            gap: 8px;
+        }
+
+        .action-row {
+            width: 100%;
+            flex-wrap: nowrap;
+            gap: 10px;
+        }
+
+        .action-row button {
+            flex: 1;
+            width: auto;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 11px 10px;
+            font-size: 13.5px;
+            white-space: nowrap;
+        }
     }
+
     @media(max-width:400px) {
-        .disc { width: 38px; height: 38px; }
-        .anchor-disc { width: 40px; height: 40px; }
+        .disc {
+            width: 38px;
+            height: 38px;
+        }
+
+        .anchor-disc {
+            width: 40px;
+            height: 40px;
+        }
     }
 </style>
 {% endblock %}
@@ -90,15 +304,28 @@
 {% block content %}
 <section class="hero d15-hero">
     <h1>Farnsworth D-15 Test</h1>
-    <p class="page-subtitle" style="margin: 18px auto 26px;">Arrange the 14 colored discs into a smooth hue gradient from START to END.</p>
+    <p class="page-subtitle" style="margin: 18px auto 26px;">Arrange the 14 colored discs into a smooth hue gradient
+        from START to END.</p>
     {% include "_display_readiness.html" %}
 
     <div class="d15-wrapper">
         <div class="step-cards">
-            <div class="glass-panel step-card"><div class="step-n">1</div><div class="step-t"><strong>START</strong> (gold) is fixed as your reference cap.</div></div>
-            <div class="glass-panel step-card"><div class="step-n">2</div><div class="step-t"><strong>Drag 14 discs</strong> into a smooth color gradient.</div></div>
-            <div class="glass-panel step-card"><div class="step-n">3</div><div class="step-t">Match each disc to its <strong>closest neighbor</strong>.</div></div>
-            <div class="glass-panel step-card"><div class="step-n">4</div><div class="step-t">Click <strong>Submit Arrangement</strong> when ready. There is no time limit.</div></div>
+            <div class="glass-panel step-card">
+                <div class="step-n">1</div>
+                <div class="step-t"><strong>START</strong> (gold) is fixed as your reference cap.</div>
+            </div>
+            <div class="glass-panel step-card">
+                <div class="step-n">2</div>
+                <div class="step-t"><strong>Drag 14 discs</strong> into a smooth color gradient.</div>
+            </div>
+            <div class="glass-panel step-card">
+                <div class="step-n">3</div>
+                <div class="step-t">Match each disc to its <strong>closest neighbor</strong>.</div>
+            </div>
+            <div class="glass-panel step-card">
+                <div class="step-n">4</div>
+                <div class="step-t">Click <strong>Submit Arrangement</strong> when ready. No time limit.</div>
+            </div>
         </div>
 
         <div class="glass-panel tray-box">
@@ -112,7 +339,8 @@
             <button type="button" class="btn-ghost" id="d15ResetBtn">&#8635;&nbsp; Reshuffle</button>
         </div>
 
-        <div class="note">Note: Use a calibrated display under normal lighting without tinted lenses. This is a screening tool only.</div>
+        <div class="note">Note: Use a calibrated display under normal lighting without tinted lenses. This is a
+            screening tool only.</div>
     </div>
 </section>
 
