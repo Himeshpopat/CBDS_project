@@ -70,7 +70,7 @@ body::after {
 }
 
 .main-nav .logo {
-  font-size: 18.5px;
+  font-size: 21.5px;
   font-weight: 800;
   letter-spacing: 0.9px;
   text-transform: uppercase;
@@ -820,8 +820,8 @@ body.bw-mode .mobile-mode-btn .icon-sun { display: block; }
     min-width: 0;
     margin-left: auto;
     justify-content: flex-end;
-    font-size: clamp(11px, 3.25vw, 15px);
-    letter-spacing: 0.25px;
+    font-size: clamp(11px, 3.1vw, 14.5px);
+    letter-spacing: 0.15px;
     line-height: 1.2;
     text-align: right;
     white-space: nowrap;
