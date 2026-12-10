@@ -25,6 +25,7 @@
   let order = [];
   let touchSel = null;
   let activeDrag = null;
+  let lastOverDisc = null;
 
   function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) {
@@ -44,9 +45,10 @@
     if (activeDrag.srcDisc) {
       activeDrag.srcDisc.classList.remove("dragging");
     }
-    document.querySelectorAll(".disc.drag-over").forEach(function (el) {
-      el.classList.remove("drag-over");
-    });
+    if (lastOverDisc) {
+      lastOverDisc.classList.remove("drag-over");
+      lastOverDisc = null;
+    }
     activeDrag = null;
   }
 
@@ -157,13 +159,17 @@
           activeDrag.ghost.style.left = e.clientX + "px";
           activeDrag.ghost.style.top = e.clientY + "px";
           const overIdx = findDropIndex(e.clientX, e.clientY);
-          document.querySelectorAll(".disc.drag-over").forEach(function (el) {
-            el.classList.remove("drag-over");
-          });
-          if (overIdx !== null && overIdx !== activeDrag.srcIdx) {
-            const targetDisc = row.querySelector('.disc[data-idx="' + overIdx + '"]');
-            if (targetDisc) targetDisc.classList.add("drag-over");
+          const nextTarget =
+            overIdx !== null && overIdx !== activeDrag.srcIdx
+              ? row.querySelector('.disc[data-idx="' + overIdx + '"]')
+              : null;
+          if (lastOverDisc && lastOverDisc !== nextTarget) {
+            lastOverDisc.classList.remove("drag-over");
           }
+          if (nextTarget && nextTarget !== lastOverDisc) {
+            nextTarget.classList.add("drag-over");
+          }
+          lastOverDisc = nextTarget;
         }
       });
 

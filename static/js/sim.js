@@ -86,6 +86,11 @@
     let currentOrigUrl = null;
     let currentSimUrl = null;
     let sourceCanvas = null;
+    let cachedSrcData = null;
+    let outCanvas = null;
+    let outCtx = null;
+    let outImageData = null;
+    let rafPending = false;
 
     function revokeSimUrl() {
       if (currentSimUrl) {
@@ -107,7 +112,23 @@
       c.height = h;
       const ctx = c.getContext("2d", { willReadFrequently: true });
       ctx.drawImage(imgEl, 0, 0, w, h);
+      cachedSrcData = ctx.getImageData(0, 0, w, h).data;
+      if (!outCanvas) outCanvas = document.createElement("canvas");
+      outCanvas.width = w;
+      outCanvas.height = h;
+      outCtx = outCanvas.getContext("2d");
+      outImageData = outCtx.createImageData(w, h);
       return c;
+    }
+
+    function scheduleSimulation() {
+      syncSeverityUI();
+      if (rafPending) return;
+      rafPending = true;
+      window.requestAnimationFrame(function () {
+        rafPending = false;
+        applySimulation();
+      });
     }
 
     function applySimulation() {
@@ -123,23 +144,13 @@
         return;
       }
 
-      if (!sourceCanvas) {
+      if (!sourceCanvas || !cachedSrcData) {
         sourceCanvas = prepareSourceCanvas(original);
       }
-      if (!sourceCanvas) return;
+      if (!sourceCanvas || !cachedSrcData || !outCanvas || !outCtx || !outImageData) return;
 
-      const w = sourceCanvas.width;
-      const h = sourceCanvas.height;
-      const srcCtx = sourceCanvas.getContext("2d", { willReadFrequently: true });
-      const srcData = srcCtx.getImageData(0, 0, w, h);
-      const src = srcData.data;
-
-      const outCanvas = document.createElement("canvas");
-      outCanvas.width = w;
-      outCanvas.height = h;
-      const outCtx = outCanvas.getContext("2d");
-      const outData = outCtx.createImageData(w, h);
-      const dst = outData.data;
+      const src = cachedSrcData;
+      const dst = outImageData.data;
 
       // Interpolate linearly between Identity and Machado (2009) dichromacy matrix
       const base = CVD_MATRICES[type];
@@ -167,7 +178,7 @@
         dst[i + 3] = src[i + 3];
       }
 
-      outCtx.putImageData(outData, 0, 0);
+      outCtx.putImageData(outImageData, 0, 0);
       outCanvas.toBlob(function (blob) {
         if (!blob) return;
         revokeSimUrl();
@@ -194,6 +205,7 @@
       if (currentOrigUrl) URL.revokeObjectURL(currentOrigUrl);
       revokeSimUrl();
       sourceCanvas = null;
+      cachedSrcData = null;
 
       currentOrigUrl = URL.createObjectURL(file);
       original.onload = function () {
@@ -257,7 +269,7 @@
     }
 
     if (sevRange) {
-      sevRange.addEventListener("input", applySimulation);
+      sevRange.addEventListener("input", scheduleSimulation);
     }
 
     if (applyProfileBtn && simPreset) {

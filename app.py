@@ -350,6 +350,35 @@ def _set_security_headers(response):
             "no-store, no-cache, must-revalidate, private"
         )
         response.headers["Pragma"] = "no-cache"
+
+    # Compress text/JSON/CSS/JS payloads on the wire when client supports gzip
+    if (
+        not response.direct_passthrough
+        and response.status_code == 200
+        and "gzip" in request.headers.get("Accept-Encoding", "").lower()
+        and "Content-Encoding" not in response.headers
+    ):
+        ctype = (response.mimetype or "").lower()
+        if ctype in (
+            "text/html",
+            "text/css",
+            "text/javascript",
+            "application/javascript",
+            "application/json",
+            "image/svg+xml",
+            "application/xml",
+            "text/plain",
+        ):
+            raw_body = response.get_data()
+            if len(raw_body) > 512:
+                import gzip as _gzip
+
+                gz_body = _gzip.compress(raw_body, compresslevel=5)
+                if len(gz_body) < len(raw_body):
+                    response.set_data(gz_body)
+                    response.headers["Content-Encoding"] = "gzip"
+                    response.headers["Vary"] = "Accept-Encoding"
+                    response.headers["Content-Length"] = str(len(gz_body))
     return response
 
 
@@ -754,6 +783,18 @@ def init_db():
         "CREATE INDEX IF NOT EXISTS idx_test_results_user_id ON test_results(user_id)"
     )
     c.execute(
+        "CREATE INDEX IF NOT EXISTS idx_test_results_user_id_desc "
+        "ON test_results(user_id, id DESC)"
+    )
+    c.execute(
+        "CREATE INDEX IF NOT EXISTS idx_test_results_user_type_id "
+        "ON test_results(user_id, test_type, id DESC)"
+    )
+    c.execute(
+        "CREATE INDEX IF NOT EXISTS idx_test_results_diagnosis "
+        "ON test_results(diagnosis)"
+    )
+    c.execute(
         "CREATE INDEX IF NOT EXISTS idx_otp_codes_lookup "
         "ON otp_codes(email, purpose, created_at)"
     )
@@ -843,6 +884,7 @@ def save_test_result(
             guest_ids.append(row_id)
         session["guest_test_ids"] = guest_ids[-10:]
 
+    _invalidate_global_stats_cache()
     return row_id
 
 
@@ -852,14 +894,36 @@ def store_report(report: dict) -> None:
     session["last_report"] = report
 
 
-def get_all_test_results(user_id):
+def get_all_test_results(user_id, include_payloads: bool = True):
     """Fetch all test results belonging strictly to user_id."""
     if not user_id:
         return []
     with get_db() as conn:
+        if include_payloads:
+            rows = conn.execute(
+                "SELECT id, test_type, score, total_questions, diagnosis, timestamp, answers_json, report_data "
+                "FROM test_results WHERE user_id = ? ORDER BY id DESC",
+                (user_id,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, test_type, score, total_questions, diagnosis, timestamp "
+                "FROM test_results WHERE user_id = ? ORDER BY id DESC",
+                (user_id,),
+            ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def _get_latest_modality_rows(user_id) -> list[dict]:
+    """Fetch at most 1 latest row (with report_data) per test_type for user_id."""
+    if not user_id:
+        return []
+    with get_db() as conn:
         rows = conn.execute(
-            "SELECT id, test_type, score, total_questions, diagnosis, timestamp, answers_json, report_data "
-            "FROM test_results WHERE user_id = ? ORDER BY id DESC",
+            "SELECT id, test_type, score, total_questions, diagnosis, timestamp, report_data "
+            "FROM test_results WHERE id IN ("
+            "  SELECT MAX(id) FROM test_results WHERE user_id = ? GROUP BY test_type"
+            ") ORDER BY id DESC",
             (user_id,),
         ).fetchall()
     return [dict(row) for row in rows]
@@ -930,10 +994,10 @@ def _parse_display_readiness(raw_json: str) -> dict:
 
 
 def _get_user_or_guest_tests() -> list[dict]:
-    """Return test rows owned strictly by the logged-in user or current guest session."""
+    """Return latest-per-modality test rows owned by the logged-in user or current guest session."""
     user_id = session.get("user_id")
     if user_id:
-        return get_all_test_results(user_id)
+        return _get_latest_modality_rows(user_id)
 
     guest_id_set = {
         int(gid)
@@ -944,7 +1008,7 @@ def _get_user_or_guest_tests() -> list[dict]:
         return []
     with get_db() as conn:
         rows = conn.execute(
-            "SELECT id, test_type, score, total_questions, diagnosis, timestamp, answers_json, report_data "
+            "SELECT id, test_type, score, total_questions, diagnosis, timestamp, report_data "
             "FROM test_results WHERE user_id IS NULL ORDER BY id DESC LIMIT 40"
         ).fetchall()
     return [dict(r) for r in rows if r["id"] in guest_id_set]
@@ -2567,8 +2631,23 @@ def dashboard():
     )
 
 
+_GLOBAL_STATS_CACHE: dict = {}
+
+
+def _invalidate_global_stats_cache() -> None:
+    _GLOBAL_STATS_CACHE.clear()
+
+
 def _get_global_stats() -> dict:
-    """Aggregate global screening counts across all stored test results."""
+    """Aggregate global screening counts across all stored test results with short TTL cache."""
+    import time as _time
+
+    db_key = app.config.get("DB_PATH", "")
+    now_mono = _time.monotonic()
+    cached = _GLOBAL_STATS_CACHE.get(db_key)
+    if cached and now_mono < cached["expires"]:
+        return cached["value"]
+
     with get_db() as conn:
         total_tests = conn.execute("SELECT COUNT(*) FROM test_results").fetchone()[0]
         stats_rows = conn.execute(
@@ -2583,11 +2662,13 @@ def _get_global_stats() -> dict:
         )
         merged_stats[clean_diag] = merged_stats.get(clean_diag, 0) + row["count"]
 
-    return {
+    result = {
         "total": total_tests,
         "labels": list(merged_stats.keys()),
         "data": list(merged_stats.values()),
     }
+    _GLOBAL_STATS_CACHE[db_key] = {"expires": now_mono + 30.0, "value": result}
+    return result
 
 
 @app.route("/about")
@@ -2621,22 +2702,11 @@ def reports():
             unified_profile=guest_profile,
         )
 
-    tests = get_all_test_results(user_id)
-    unified_profile = build_unified_profile(tests)
-    ishihara_count = sum(1 for t in tests if t.get("test_type") == "ishihara")
-    d15_count = sum(1 for t in tests if t.get("test_type") == "d15")
-    mosaic_count = sum(1 for t in tests if t.get("test_type") == "mosaic")
-    tests_safe = [
-        {
-            "id": t["id"],
-            "test_type": t["test_type"],
-            "score": t["score"],
-            "total_questions": t["total_questions"],
-            "diagnosis": t["diagnosis"],
-            "timestamp": t["timestamp"],
-        }
-        for t in tests
-    ]
+    tests_safe = get_all_test_results(user_id, include_payloads=False)
+    unified_profile = build_unified_profile(_get_latest_modality_rows(user_id))
+    ishihara_count = sum(1 for t in tests_safe if t.get("test_type") == "ishihara")
+    d15_count = sum(1 for t in tests_safe if t.get("test_type") == "d15")
+    mosaic_count = sum(1 for t in tests_safe if t.get("test_type") == "mosaic")
 
     return render_template(
         "reports.html",
@@ -2688,6 +2758,7 @@ def delete_report(report_id):
             (report_id, user_id),
         )
 
+    _invalidate_global_stats_cache()
     flash("Test result deleted.", "success")
     return redirect(url_for("reports"))
 
@@ -2716,6 +2787,7 @@ def delete_account():
         conn.execute("DELETE FROM otp_codes WHERE email = ?", (user_row["email"],))
         conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
 
+    _invalidate_global_stats_cache()
     session.clear()
     flash("Your account and all test results have been permanently deleted.", "success")
     return redirect(url_for("index"))

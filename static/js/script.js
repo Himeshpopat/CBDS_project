@@ -170,6 +170,12 @@ function loadPlate(index) {
       answerInput.focus();
     }
   }
+
+  // Preload next plate image so transitions feel instant
+  if (index + 1 < PLATE_DATA.length && PLATE_DATA[index + 1].image) {
+    const nextPreload = new Image();
+    nextPreload.src = "/static/images/" + PLATE_DATA[index + 1].image;
+  }
 }
 
 function nextQuestion() {

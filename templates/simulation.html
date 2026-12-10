@@ -401,5 +401,5 @@
 
 {% block scripts %}
 <script type="application/json" id="sim-preset-data">{{ sim_preset | tojson }}</script>
-<script src="{{ url_for('static', filename='js/sim.js') }}"></script>
+<script src="{{ url_for('static', filename='js/sim.js') }}" defer></script>
 {% endblock %}

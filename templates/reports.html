@@ -516,5 +516,5 @@ hospital-grade PDF reports.{% endblock %}
 
 {% block scripts %}
 <script type="application/json" id="reports-tests-data">{{ tests | tojson }}</script>
-<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
 {% endblock %}
