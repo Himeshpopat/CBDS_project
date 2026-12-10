@@ -22,8 +22,21 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 
   // ── Mobile navbar hamburger toggle ────────────────────────────────────────
+  function closeAllMobileNavs() {
+    document.querySelectorAll(".nav-links.is-open").forEach(function (links) {
+      links.classList.remove("is-open");
+      const nav = links.closest(".main-nav");
+      const btn = nav ? nav.querySelector(".nav-toggle") : null;
+      if (btn) {
+        btn.setAttribute("aria-expanded", "false");
+        btn.textContent = "☰";
+      }
+    });
+  }
+
   document.querySelectorAll(".nav-toggle").forEach(function (toggleBtn) {
-    toggleBtn.addEventListener("click", function () {
+    toggleBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
       const nav = toggleBtn.closest(".main-nav");
       const links = nav ? nav.querySelector(".nav-links") : null;
       if (!links) return;
@@ -31,6 +44,18 @@ document.addEventListener("DOMContentLoaded", function () {
       toggleBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
       toggleBtn.textContent = isOpen ? "✕" : "☰";
     });
+  });
+
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest(".main-nav")) {
+      closeAllMobileNavs();
+    }
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      closeAllMobileNavs();
+    }
   });
 
   // ── Generic navigation buttons/cards with data-href ───────────────────────
