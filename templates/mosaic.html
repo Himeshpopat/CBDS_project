@@ -125,12 +125,17 @@
     }
 
     @media (max-width: 768px) {
-        .mosaic-console { grid-template-columns: 1fr; gap: 20px; }
+        .mosaic-console { grid-template-columns: minmax(0, 1fr); gap: 20px; }
         .mosaic-board-wrap { padding: 14px; }
-        #mosaicBoard { width: 252px; gap: 5px; }
-        .m-tile { width: 37px; height: 37px; }
         .mosaic-panel { padding: 20px 16px; }
-        .group-row { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+        #mosaicBoard { width: 258px; gap: 6px; }
+        .m-tile { width: 38px; height: 38px; }
+        .group-row { gap: 10px; }
+        .group-btn { padding: 10px 10px; font-size: 13.5px; }
+        .mosaic-actions { justify-content: stretch; }
+        .mosaic-actions .action-btn { flex: 1; }
     }
 </style>
 {% endblock %}
@@ -138,7 +143,7 @@
 {% block content %}
 <section class="hero ishihara-page test-hero">
     <span class="eyebrow" id="questionCount">Round 1 of {{ total_questions }}</span>
-    <h1 style="margin-bottom: 52px;">Mosaic Test</h1>
+    <h1 class="test-heading-gap">Mosaic Test</h1>
 
     <div class="mosaic-console">
         <div class="mosaic-board-wrap">

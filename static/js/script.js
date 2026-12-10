@@ -21,6 +21,18 @@ document.addEventListener("DOMContentLoaded", function () {
     btn.addEventListener("click", toggleBW);
   });
 
+  // ── Mobile navbar hamburger toggle ────────────────────────────────────────
+  document.querySelectorAll(".nav-toggle").forEach(function (toggleBtn) {
+    toggleBtn.addEventListener("click", function () {
+      const nav = toggleBtn.closest(".main-nav");
+      const links = nav ? nav.querySelector(".nav-links") : null;
+      if (!links) return;
+      const isOpen = links.classList.toggle("is-open");
+      toggleBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      toggleBtn.textContent = isOpen ? "✕" : "☰";
+    });
+  });
+
   // ── Generic navigation buttons/cards with data-href ───────────────────────
   document.querySelectorAll("[data-href]").forEach(function (el) {
     el.addEventListener("click", function () {

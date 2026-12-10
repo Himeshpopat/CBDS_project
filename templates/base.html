@@ -15,6 +15,7 @@
     {% block navbar %}
     <nav class="main-nav" aria-label="Primary Navigation">
         <a href="{{ url_for('index') }}" class="logo">Color Vision Deficiency Detector</a>
+        <button type="button" class="nav-toggle" aria-label="Toggle navigation menu" aria-expanded="false">☰</button>
 
         <div class="nav-links">
             <a href="{{ url_for('dashboard') }}"{% if request.endpoint == 'dashboard' %} class="active-nav" aria-current="page"{% endif %}>Dashboard</a>
