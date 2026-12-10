@@ -37,8 +37,40 @@
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 18px;
-            max-width: 880px;
-            margin: 22px auto 0;
+            width: 100%;
+            margin: 22px 0 0;
+        }
+
+        .guest-dash-card {
+            max-width: 680px;
+            margin: 0 auto;
+            padding: 36px 34px;
+            text-align: center;
+        }
+
+        .guest-dash-card h2 {
+            margin: 0 0 12px;
+            font-size: 22px;
+            color: #ffc83c;
+        }
+
+        .guest-dash-actions {
+            display: flex;
+            gap: 14px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-top: 24px;
+        }
+
+        .btn-outline-dash {
+            background: transparent;
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            color: #fff;
+        }
+
+        .btn-outline-dash:hover {
+            background: rgba(255, 255, 255, 0.1);
+            box-shadow: none;
         }
 
         .card {
@@ -140,7 +172,7 @@
                 <div>
                     <span class="eyebrow">Personal Workspace</span>
                     <h1>Welcome, {{ session['user_name'] }}</h1>
-                    <p>Your recent screening activity and quick test launchers.</p>
+                    <p>Review your recent screening activity and launch a new test.</p>
                 </div>
                 <button type="button" data-href="{{ url_for('reports') }}" style="padding: 10px 22px; font-size: 14px;">View Full Reports &amp; PDFs →</button>
             </div>
@@ -164,7 +196,7 @@
             </div>
             {% else %}
                 <div class="glass-panel" style="padding: 18px; margin-bottom: 8px;">
-                    <p style="color: #ffc83c; margin: 0;">No previous history found yet. Launch your first screening test below!</p>
+                    <p style="color: #ffc83c; margin: 0;">No screening history found yet. Launch your first test below.</p>
                 </div>
             {% endif %}
 
@@ -191,49 +223,19 @@
             </div>
 
         {% else %}
-            <h1>Screening Dashboard</h1>
-            <p class="page-subtitle" style="margin-top: 22px; margin-bottom: 44px;">Choose a color vision test or try the simulator. <a href="{{ url_for('login') }}" style="color:#4facfe; text-decoration:none; font-weight:600;">Log in</a> to save personal reports, or view global stats on <a href="{{ url_for('about') }}" style="color:#4facfe; text-decoration:none; font-weight:600;">About</a>.</p>
+            <h1>Personal Dashboard</h1>
+            <p class="page-subtitle" style="margin-top: 22px; margin-bottom: 38px;">Sign in to track your screening history, view analytics, and download clinical PDF reports.</p>
 
-            <div class="home-actions-grid">
-                <button type="button" class="home-action-card" data-href="{{ url_for('test') }}">
-                    <div class="home-action-main">
-                        <div class="home-action-icon">🎨</div>
-                        <div class="home-action-text">
-                            <strong>Ishihara Plate Test</strong>
-                            <span>10 randomized plates to screen Protan &amp; Deutan sensitivity</span>
-                        </div>
-                    </div>
-                </button>
-
-                <button type="button" class="home-action-card" data-href="{{ url_for('d15') }}">
-                    <div class="home-action-main">
-                        <div class="home-action-icon"><img src="{{ url_for('static', filename='images/wheel.png') }}" alt="D-15"></div>
-                        <div class="home-action-text">
-                            <strong>Farnsworth D-15 Test</strong>
-                            <span>Arrange 14 hue discs to detect Protan, Deutan &amp; Tritan axes</span>
-                        </div>
-                    </div>
-                </button>
-
-                <button type="button" class="home-action-card" data-href="{{ url_for('mosaic') }}">
-                    <div class="home-action-main">
-                        <div class="home-action-icon"><img src="{{ url_for('static', filename='images/color-box.png') }}" alt="Mosaic"></div>
-                        <div class="home-action-text">
-                            <strong>Mosaic Color Test</strong>
-                            <span>Group 36 colored tiles across 3 structured confusion rounds</span>
-                        </div>
-                    </div>
-                </button>
-
-                <button type="button" class="home-action-card" data-href="{{ url_for('simulation') }}">
-                    <div class="home-action-main">
-                        <div class="home-action-icon">👁️</div>
-                        <div class="home-action-text">
-                            <strong>Color Vision Simulation</strong>
-                            <span>Preview any image for Protanopia &amp; Deuteranopia locally</span>
-                        </div>
-                    </div>
-                </button>
+            <div class="glass-panel guest-dash-card">
+                <h2>Unlock Your Screening Workspace</h2>
+                <p style="margin-bottom: 0;">
+                    Your personal dashboard stores recent test results, tracks color vision trends over time, and lets you export downloadable PDF reports. You can also take any screening test immediately as a guest from the Home page.
+                </p>
+                <div class="guest-dash-actions">
+                    <button type="button" data-href="{{ url_for('login') }}">Log In</button>
+                    <button type="button" class="btn-outline-dash" data-href="{{ url_for('signup') }}">Create Account</button>
+                    <button type="button" class="btn-outline-dash" data-href="{{ url_for('index') }}">Browse Tests on Home</button>
+                </div>
             </div>
         {% endif %}
     </section>

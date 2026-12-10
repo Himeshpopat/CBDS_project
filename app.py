@@ -1008,7 +1008,7 @@ def build_ishihara_diagnosis(
             return "Mild Protanomaly (Weak Red Sensitivity)"
         if deutan_score > 0 and deutan_score > protan_score:
             return "Mild Deuteranomaly (Weak Green Sensitivity)"
-        return "Mild Color Vision Deficiency (type unclear)"
+        return "Mild Color Vision Deficiency (Axis Unclear)"
 
     protan_dominant = protan_score > deutan_score
     deutan_dominant = deutan_score > protan_score
@@ -1017,18 +1017,18 @@ def build_ishihara_diagnosis(
 
     if protan_dominant:
         if protan_pct >= 0.20:
-            return "Protanopia (Severe Red-Green Deficiency — Red blind)"
-        return "Protanomaly (Moderate Red-Green Deficiency — Red weak)"
+            return "Protanopia (Severe Red-Green Deficiency — Red Blind)"
+        return "Protanomaly (Moderate Red-Green Deficiency — Red Weak)"
 
     if deutan_dominant:
         if deutan_pct >= 0.20:
-            return "Deuteranopia (Severe Red-Green Deficiency — Green blind)"
-        return "Deuteranomaly (Moderate Red-Green Deficiency — Green weak)"
+            return "Deuteranopia (Severe Red-Green Deficiency — Green Blind)"
+        return "Deuteranomaly (Moderate Red-Green Deficiency — Green Weak)"
 
     if cb_score > 0 or (normal_pct < 0.50):
-        return "Red-Green Color Vision Deficiency (type unclear)"
+        return "Red-Green Color Vision Deficiency (Axis Unclear)"
 
-    return "Possible Color Vision Deficiency (borderline result)"
+    return "Possible Color Vision Deficiency (Borderline Result)"
 
 
 # Farnsworth D-15 — Munsell-calibrated clinical sRGB caps & confusion axes
@@ -1133,7 +1133,7 @@ def diagnose_d15(summary: dict) -> str:
         return "Normal Color Vision"
 
     if error <= 4 and cross == 0:
-        return "Near Normal Color Vision (minor arrangement errors)"
+        return "Near Normal Color Vision (Minor Arrangement Errors)"
 
     if cross == 1:
         if axis == "Protan":
@@ -1142,7 +1142,7 @@ def diagnose_d15(summary: dict) -> str:
             return "Borderline — Possible Mild Deuteranomaly (Weak Green Sensitivity)"
         if axis == "Tritan":
             return "Borderline — Possible Mild Tritanomaly (Weak Blue-Yellow Sensitivity)"
-        return "Borderline Color Vision — single confusion-axis crossing detected"
+        return "Borderline Color Vision — Single Confusion-Axis Crossing Detected"
 
     protan_cross = ac.get("Protan", 0)
     deutan_cross = ac.get("Deutan", 0)
@@ -1167,7 +1167,7 @@ def diagnose_d15(summary: dict) -> str:
     if cross >= 4:
         return "General Color Vision Deficiency"
 
-    return "Mild Color Vision Anomaly — axis unclear; clinical testing recommended"
+    return "Mild Color Vision Anomaly — Axis Unclear; Clinical Evaluation Recommended"
 
 
 # ---- Mosaic Color Test configuration ----
@@ -1272,7 +1272,7 @@ def diagnose_mosaic(summary: dict) -> str:
     """Produce a diagnosis string from aggregated mosaic scores."""
     ctrl_acc = summary.get("control_accuracy", 1.0)
     if ctrl_acc < 0.5:
-        return "Test Inconclusive (user may not have understood the task)"
+        return "Test Inconclusive (Control Plate Accuracy Below Threshold)"
 
     rg_err = summary.get("total_rg_errors", 0)
     trit_err = summary.get("total_tritan_errors", 0)
@@ -1282,13 +1282,13 @@ def diagnose_mosaic(summary: dict) -> str:
     trit_rate = trit_err / total_tiles
 
     if rg_rate >= 0.20 and trit_rate >= 0.20:
-        return "General Color Vision Deficiency (multiple axes affected)"
+        return "General Color Vision Deficiency (Multiple Axes Affected)"
     if rg_rate >= 0.25:
         return "Significant Red-Green Color Vision Deficiency (Protan or Deutan)"
     if rg_rate >= 0.12:
         return "Mild Red-Green Color Vision Deficiency"
     if trit_rate >= 0.25:
-        return "Significant Blue-Yellow Color Vision Deficiency (Tritanopia/Tritanomaly)"
+        return "Significant Blue-Yellow Color Vision Deficiency (Tritanopia or Tritanomaly)"
     if trit_rate >= 0.12:
         return "Mild Blue-Yellow Color Vision Deficiency"
     return "Normal Color Vision"
