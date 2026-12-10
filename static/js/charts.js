@@ -2,7 +2,7 @@
 // charts.js — Zero-dependency HiDPI Canvas charts & reports interactions
 // =============================================================================
 (function () {
-  document.addEventListener("DOMContentLoaded", function () {
+  function initCharts() {
     const EXTENDED_COLORS = [
       "#00f2fe", "#4facfe", "#32ccbc", "#90f7ec", "#ffc83c",
       "#ffb129", "#f6d365", "#fda085", "#be6e5e", "#ff758c",
@@ -499,5 +499,11 @@
         e.stopPropagation();
       });
     });
-  });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initCharts);
+  } else {
+    initCharts();
+  }
 })();

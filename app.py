@@ -293,6 +293,21 @@ def _verify_active_session():
         session.clear()
 
 
+@app.context_processor
+def _inject_static_version():
+    """Append file mtime as ?v= on static URLs so browsers never serve stale JS/CSS."""
+    def versioned_url_for(endpoint, **values):
+        if endpoint == "static":
+            filename = values.get("filename")
+            if filename:
+                file_path = os.path.join(app.static_folder or "static", filename)
+                if os.path.exists(file_path):
+                    values["v"] = int(os.path.getmtime(file_path))
+        return url_for(endpoint, **values)
+
+    return {"url_for": versioned_url_for}
+
+
 @app.after_request
 def _set_security_headers(response):
     """Apply strict security headers on every response."""
@@ -2501,6 +2516,18 @@ def report_detail(report_id):
     )
 
 
+_PDF_FILENAMES = {
+    "ishihara": "Ishihara_Test_Report.pdf",
+    "d15": "Farnsworth_D15_Test_Report.pdf",
+    "mosaic": "Mosaic_Test_Report.pdf",
+}
+
+
+def _resolve_pdf_filename(report: dict, fallback: str) -> str:
+    kind = str(report.get("kind", "")).strip().lower()
+    return _PDF_FILENAMES.get(kind, fallback)
+
+
 def _handle_pdf_download(expected_kind: str | None, default_filename: str):
     """Shared authorization and PDF download helper."""
     report_id = request.args.get("id", type=int)
@@ -2524,7 +2551,9 @@ def _handle_pdf_download(expected_kind: str | None, default_filename: str):
         if expected_kind and report.get("kind") != expected_kind:
             abort(404)
         return _generate_pdf_report(
-            report, default_filename, owner_user_id=row.get("user_id")
+            report,
+            _resolve_pdf_filename(report, default_filename),
+            owner_user_id=row.get("user_id"),
         )
 
     report = session.get("last_report")
@@ -2533,7 +2562,9 @@ def _handle_pdf_download(expected_kind: str | None, default_filename: str):
     if expected_kind and report.get("kind") != expected_kind:
         return redirect(url_for("index"))
     return _generate_pdf_report(
-        report, default_filename, owner_user_id=session.get("user_id")
+        report,
+        _resolve_pdf_filename(report, default_filename),
+        owner_user_id=session.get("user_id"),
     )
 
 
@@ -2541,19 +2572,19 @@ def _handle_pdf_download(expected_kind: str | None, default_filename: str):
 @app.route("/download-ishihara-report")
 @limiter.limit("15 per minute; 60 per hour")
 def download_ishihara_report():
-    return _handle_pdf_download("ishihara", "ishihara_report.pdf")
+    return _handle_pdf_download("ishihara", "Ishihara_Test_Report.pdf")
 
 
 @app.route("/download-report")
 @limiter.limit("15 per minute; 60 per hour")
 def download_report():
-    return _handle_pdf_download(None, "color_vision_report.pdf")
+    return _handle_pdf_download(None, "Color_Vision_Screening_Report.pdf")
 
 
 @app.route("/download-mosaic-report")
 @limiter.limit("15 per minute; 60 per hour")
 def download_mosaic_report():
-    return _handle_pdf_download("mosaic", "mosaic_report.pdf")
+    return _handle_pdf_download("mosaic", "Mosaic_Test_Report.pdf")
 
 
 # PDF generation
@@ -2568,13 +2599,12 @@ def _escape_pdf_text(value: object) -> str:
 
 
 def _generate_pdf_report(report: dict, filename: str, owner_user_id: int | None = None):
-    """Generate a PDF report using reportlab."""
+    """Generate a hospital-grade clinical screening PDF report using reportlab."""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import letter
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import inch
     from reportlab.platypus import (
-        HRFlowable,
         Paragraph,
         SimpleDocTemplate,
         Spacer,
@@ -2582,40 +2612,145 @@ def _generate_pdf_report(report: dict, filename: str, owner_user_id: int | None 
         TableStyle,
     )
 
+    NAVY = colors.HexColor("#162a38")
+    SLATE_HEADER = colors.HexColor("#203a43")
+    SLATE_TINT = colors.HexColor("#eef3f6")
+    ROW_ALT = colors.HexColor("#f7fafc")
+    BORDER = colors.HexColor("#cbd5e1")
+    TEXT_DARK = colors.HexColor("#0f172a")
+    TEXT_MUTED = colors.HexColor("#475569")
+    GREEN_TEXT = colors.HexColor("#1b5e20")
+    RED_TEXT = colors.HexColor("#b71c1c")
+
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
         buffer,
         pagesize=letter,
-        rightMargin=inch * 0.75,
-        leftMargin=inch * 0.75,
-        topMargin=inch * 0.75,
-        bottomMargin=inch * 0.75,
+        rightMargin=0.75 * inch,
+        leftMargin=0.75 * inch,
+        topMargin=0.65 * inch,
+        bottomMargin=0.72 * inch,
     )
 
+    def _draw_page_chrome(canvas, doc_obj):
+        canvas.saveState()
+        w, h = letter
+        canvas.setFillColor(NAVY)
+        canvas.rect(0, h - 8, w, 8, stroke=0, fill=1)
+        canvas.setStrokeColor(BORDER)
+        canvas.setLineWidth(0.6)
+        canvas.line(0.75 * inch, 0.55 * inch, w - 0.75 * inch, 0.55 * inch)
+        canvas.setFont("Helvetica", 8.5)
+        canvas.setFillColor(TEXT_MUTED)
+        canvas.drawString(
+            0.75 * inch,
+            0.38 * inch,
+            "Color Vision Deficiency Detector  |  Clinical Screening Summary",
+        )
+        canvas.drawRightString(
+            w - 0.75 * inch,
+            0.38 * inch,
+            f"Page {doc_obj.page}",
+        )
+        canvas.restoreState()
+
     styles = getSampleStyleSheet()
-    title_style = ParagraphStyle(
-        "ReportTitle",
+    banner_title = ParagraphStyle(
+        "BannerTitle",
         parent=styles["Title"],
-        fontSize=18,
-        spaceAfter=6,
-        textColor=colors.HexColor("#1a1a2e"),
+        fontName="Helvetica-Bold",
+        fontSize=16,
+        leading=20,
+        textColor=colors.white,
+        spaceAfter=2,
+    )
+    banner_sub = ParagraphStyle(
+        "BannerSub",
+        parent=styles["Normal"],
+        fontName="Helvetica",
+        fontSize=10.5,
+        leading=14,
+        textColor=colors.HexColor("#cbd5e1"),
+    )
+    banner_meta = ParagraphStyle(
+        "BannerMeta",
+        parent=styles["Normal"],
+        fontName="Helvetica",
+        fontSize=9.5,
+        leading=13,
+        alignment=2,
+        textColor=colors.HexColor("#e2e8f0"),
     )
     heading_style = ParagraphStyle(
         "SectionHeading",
         parent=styles["Heading2"],
-        fontSize=13,
+        fontName="Helvetica-Bold",
+        fontSize=12,
+        leading=15,
         spaceBefore=12,
-        spaceAfter=4,
-        textColor=colors.HexColor("#16213e"),
+        spaceAfter=6,
+        textColor=NAVY,
+    )
+    diag_label_style = ParagraphStyle(
+        "DiagLabel",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=9,
+        textColor=TEXT_MUTED,
+        spaceAfter=2,
+    )
+    diag_value_style = ParagraphStyle(
+        "DiagValue",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=13,
+        leading=17,
+        textColor=TEXT_DARK,
+    )
+    advisory_style = ParagraphStyle(
+        "Advisory",
+        parent=styles["Normal"],
+        fontName="Helvetica",
+        fontSize=8.8,
+        leading=12.5,
+        textColor=TEXT_MUTED,
     )
 
     story = []
-    safe_test_name = _escape_pdf_text(report.get("test_name", "Unknown"))
-    story.append(Paragraph("Color Blindness Detection System", title_style))
-    story.append(Paragraph(f"Test: {safe_test_name}", styles["Heading2"]))
-    story.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor("#cccccc")))
-    story.append(Spacer(1, 8))
+    safe_test_name = _escape_pdf_text(report.get("test_name", "Color Vision Screening"))
+    timestamp = _escape_pdf_text(report.get("timestamp", "-"))
+    diagnosis = str(report.get("diagnosis", "-"))
+    kind = report.get("kind", "")
 
+    # ── Letterhead Banner (7.0 in) ───────────────────────────────────────────
+    header_table = Table(
+        [
+            [
+                [
+                    Paragraph("COLOR VISION DEFICIENCY DETECTOR", banner_title),
+                    Paragraph(f"Clinical Screening Report — {safe_test_name}", banner_sub),
+                ],
+                Paragraph(f"<b>Screened On</b><br/>{timestamp}", banner_meta),
+            ]
+        ],
+        colWidths=[4.8 * inch, 2.2 * inch],
+    )
+    header_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), NAVY),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, -1), 14),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 14),
+                ("LEFTPADDING", (0, 0), (-1, -1), 16),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 16),
+            ]
+        )
+    )
+    story.append(header_table)
+    story.append(Spacer(1, 14))
+
+    # ── Patient Information Grid (7.0 in) ────────────────────────────────────
     lookup_user_id = owner_user_id if owner_user_id is not None else session.get("user_id")
     if lookup_user_id:
         with get_db() as conn:
@@ -2625,28 +2760,34 @@ def _generate_pdf_report(report: dict, filename: str, owner_user_id: int | None 
             ).fetchone()
 
         if user_info:
-            story.append(Paragraph("Patient Information", heading_style))
+            story.append(Paragraph("PATIENT INFORMATION", heading_style))
             patient_data = [
-                ["Name", str(user_info["name"] or "-")],
-                ["Username", str(user_info["username"] or "-")],
-                ["Email", str(user_info["email"] or "-")],
-                ["Age", str(user_info["age"]) if user_info["age"] else "-"],
-                ["Gender", str(user_info["gender"] or "-")],
+                [
+                    "Full Name",
+                    str(user_info["name"] or "-"),
+                    "Username",
+                    str(user_info["username"] or "-"),
+                ],
+                [
+                    "Email",
+                    str(user_info["email"] or "-"),
+                    "Age / Gender",
+                    f"{user_info['age'] if user_info['age'] else '-'} / {user_info['gender'] or '-'}",
+                ],
             ]
-            patient_table = Table(patient_data, colWidths=[1.8 * inch, 5 * inch])
+            patient_table = Table(
+                patient_data, colWidths=[1.2 * inch, 2.3 * inch, 1.2 * inch, 2.3 * inch]
+            )
             patient_table.setStyle(
                 TableStyle(
                     [
-                        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#e8eaf6")),
+                        ("BACKGROUND", (0, 0), (0, -1), SLATE_TINT),
+                        ("BACKGROUND", (2, 0), (2, -1), SLATE_TINT),
                         ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
-                        ("FONTSIZE", (0, 0), (-1, -1), 11),
-                        (
-                            "ROWBACKGROUNDS",
-                            (1, 0),
-                            (-1, -1),
-                            [colors.white, colors.HexColor("#f5f5f5")],
-                        ),
-                        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
+                        ("FONTNAME", (2, 0), (2, -1), "Helvetica-Bold"),
+                        ("FONTSIZE", (0, 0), (-1, -1), 9.5),
+                        ("TEXTCOLOR", (0, 0), (-1, -1), TEXT_DARK),
+                        ("GRID", (0, 0), (-1, -1), 0.5, BORDER),
                         ("TOPPADDING", (0, 0), (-1, -1), 6),
                         ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
                         ("LEFTPADDING", (0, 0), (-1, -1), 8),
@@ -2654,121 +2795,118 @@ def _generate_pdf_report(report: dict, filename: str, owner_user_id: int | None 
                 )
             )
             story.append(patient_table)
-            story.append(Spacer(1, 14))
+            story.append(Spacer(1, 10))
 
-    story.append(Paragraph("Diagnosis Overview", heading_style))
-    diagnosis = str(report.get("diagnosis", "-"))
-    timestamp = str(report.get("timestamp", "-"))
-    kind = report.get("kind", "")
+    # ── Clinical Diagnosis Callout (7.0 in) ──────────────────────────────────
+    diag_lower = diagnosis.lower()
+    if "normal" in diag_lower and "near" not in diag_lower:
+        diag_bg = colors.HexColor("#edf7ed")
+        diag_accent = GREEN_TEXT
+    elif "mild" in diag_lower or "borderline" in diag_lower or "near" in diag_lower:
+        diag_bg = colors.HexColor("#fff8e1")
+        diag_accent = colors.HexColor("#b26a00")
+    else:
+        diag_bg = colors.HexColor("#fdecea")
+        diag_accent = RED_TEXT
 
-    summary_data = [
-        ["Diagnosis", diagnosis],
-        ["Date / Time", timestamp],
-    ]
-    summary_table = Table(summary_data, colWidths=[1.8 * inch, 5 * inch])
-    summary_table.setStyle(
+    diag_box = Table(
+        [
+            [
+                [
+                    Paragraph("CLINICAL SCREENING FINDING", diag_label_style),
+                    Paragraph(_escape_pdf_text(diagnosis), diag_value_style),
+                ]
+            ]
+        ],
+        colWidths=[7.0 * inch],
+    )
+    diag_box.setStyle(
         TableStyle(
             [
-                ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#e8eaf6")),
-                ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
-                ("FONTSIZE", (0, 0), (-1, -1), 11),
-                (
-                    "ROWBACKGROUNDS",
-                    (1, 0),
-                    (-1, -1),
-                    [colors.white, colors.HexColor("#f5f5f5")],
-                ),
-                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
-                ("TOPPADDING", (0, 0), (-1, -1), 6),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("BACKGROUND", (0, 0), (-1, -1), diag_bg),
+                ("LINEBEFORE", (0, 0), (0, -1), 4.5, diag_accent),
+                ("BOX", (0, 0), (-1, -1), 0.5, BORDER),
+                ("TOPPADDING", (0, 0), (-1, -1), 10),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
+                ("LEFTPADDING", (0, 0), (-1, -1), 14),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 14),
             ]
         )
     )
-    story.append(summary_table)
-    story.append(Spacer(1, 14))
+    story.append(diag_box)
+    story.append(Spacer(1, 10))
+
+    def _style_data_table(tbl, center_from_col=1, font_size=9.5, extra=None):
+        cmds = [
+            ("BACKGROUND", (0, 0), (-1, 0), SLATE_HEADER),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, -1), font_size),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ROW_ALT]),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("ALIGN", (0, 0), (-1, 0), "CENTER"),
+            ("ALIGN", (0, 0), (0, -1), "LEFT"),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ]
+        if center_from_col is not None:
+            cmds.append(("ALIGN", (center_from_col, 1), (-1, -1), "CENTER"))
+        if extra:
+            cmds.extend(extra)
+        tbl.setStyle(TableStyle(cmds))
 
     if kind == "d15":
         summary = report.get("summary", {})
-        story.append(Paragraph("Score Summary", heading_style))
+        story.append(Paragraph("FARNSWORTH D-15 SCORE SUMMARY", heading_style))
         score_data = [
-            ["Metric", "Result"],
-            ["Total Error Score", str(summary.get("total_error_score", 0))],
-            ["Confusion Crossings", str(summary.get("crossings", 0))],
-            ["Dominant Axis", str(summary.get("confusion_axis") or "None")],
+            ["Metric", "Measured Value"],
+            ["Total Error Score (0 = perfect)", str(summary.get("total_error_score", 0))],
+            ["Total Confusion Axis Crossings", str(summary.get("crossings", 0))],
+            ["Detected Confusion Axis", str(summary.get("confusion_axis") or "None")],
         ]
-        ax = summary.get("axis_crossings", {})
-        for axis_name, cnt in ax.items():
-            score_data.append([f"  {axis_name} axis crossings", str(cnt)])
+        for axis_name, cnt in summary.get("axis_crossings", {}).items():
+            score_data.append([f"{axis_name} Axis Crossings", str(cnt)])
 
-        score_table = Table(score_data, colWidths=[2.5 * inch, 4.3 * inch])
-        score_table.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#3949ab")),
-                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                    ("FONTSIZE", (0, 0), (-1, -1), 11),
-                    (
-                        "ROWBACKGROUNDS",
-                        (0, 1),
-                        (-1, -1),
-                        [colors.white, colors.HexColor("#f5f5f5")],
-                    ),
-                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
-                    ("TOPPADDING", (0, 0), (-1, -1), 6),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
-                ]
-            )
-        )
+        score_table = Table(score_data, colWidths=[4.2 * inch, 2.8 * inch])
+        _style_data_table(score_table, center_from_col=1, font_size=10)
         story.append(score_table)
-        story.append(Spacer(1, 14))
+        story.append(Spacer(1, 10))
 
-        story.append(Paragraph("Arrangement Sequence", heading_style))
+        story.append(Paragraph("CAP ARRANGEMENT SEQUENCE", heading_style))
         seq = summary.get("sequence", [])
-        q_data = [["Position", "Cap ID", "Step Error"]]
-        for item in seq:
+        q_data = [["Position", "Cap ID", "Cap Color", "Step Error"]]
+        swatch_cmds = []
+        for idx, item in enumerate(seq):
+            err_val = item.get("step_error", 0)
+            hex_code = str(item.get("hex", "#ffffff"))
             q_data.append(
                 [
-                    str(item.get("position", "")),
+                    f"Pos {item.get('position', idx)}",
                     f"Cap {item.get('cap_id', '')}",
-                    str(item.get("step_error", 0)),
+                    "",
+                    "0 (Optimal)" if err_val == 0 else f"+{err_val}",
                 ]
             )
-        q_table = Table(q_data, colWidths=[1.2 * inch, 2.0 * inch, 1.5 * inch])
-        result_colors = [
-            (
-                "TEXTCOLOR",
-                (2, i + 1),
-                (2, i + 1),
-                colors.HexColor("#2e7d32")
-                if row[2] == "0"
-                else colors.HexColor("#c62828"),
+            swatch_cmds.append(
+                ("BACKGROUND", (2, idx + 1), (2, idx + 1), colors.HexColor(hex_code))
             )
-            for i, row in enumerate(q_data[1:])
-        ]
-        q_table.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#3949ab")),
-                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                    ("FONTSIZE", (0, 0), (-1, -1), 10),
-                    (
-                        "ROWBACKGROUNDS",
-                        (0, 1),
-                        (-1, -1),
-                        [colors.white, colors.HexColor("#f5f5f5")],
-                    ),
-                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
-                    ("TOPPADDING", (0, 0), (-1, -1), 5),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
-                ]
-                + result_colors
+            swatch_cmds.append(
+                (
+                    "TEXTCOLOR",
+                    (3, idx + 1),
+                    (3, idx + 1),
+                    GREEN_TEXT if err_val == 0 else RED_TEXT,
+                )
             )
+            swatch_cmds.append(("FONTNAME", (3, idx + 1), (3, idx + 1), "Helvetica-Bold"))
+
+        q_table = Table(
+            q_data, colWidths=[1.6 * inch, 1.8 * inch, 1.6 * inch, 2.0 * inch]
         )
+        _style_data_table(q_table, center_from_col=0, font_size=9.5, extra=swatch_cmds)
         story.append(q_table)
 
     elif kind == "ishihara":
@@ -2777,96 +2915,54 @@ def _generate_pdf_report(report: dict, filename: str, owner_user_id: int | None 
         correct = details.get("normal_score", details.get("correct_count", 0))
         percentage = details.get("percentage", 0)
 
-        story.append(Paragraph("Score Summary", heading_style))
+        story.append(Paragraph("ISHIHARA SCORE SUMMARY", heading_style))
         score_data = [
-            ["Metric", "Result"],
-            ["Total Questions", str(total_q)],
-            ["Correct Answers", str(correct)],
-            ["Score", f"{correct} / {total_q}"],
-            ["Accuracy", f"{percentage}%"],
-            ["Protan Matches", str(details.get("protan_score", 0))],
-            ["Deutan Matches", str(details.get("deutan_score", 0))],
+            ["Metric", "Measured Value"],
+            ["Plates Screened", str(total_q)],
+            ["Normal Responses", f"{correct} / {total_q} ({percentage}%)"],
+            ["Protan-Specific Matches", str(details.get("protan_score", 0))],
+            ["Deutan-Specific Matches", str(details.get("deutan_score", 0))],
         ]
-        score_table = Table(score_data, colWidths=[2.5 * inch, 4.3 * inch])
-        score_table.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#3949ab")),
-                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                    ("FONTSIZE", (0, 0), (-1, -1), 11),
-                    (
-                        "ROWBACKGROUNDS",
-                        (0, 1),
-                        (-1, -1),
-                        [colors.white, colors.HexColor("#f5f5f5")],
-                    ),
-                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
-                    ("TOPPADDING", (0, 0), (-1, -1), 6),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
-                ]
-            )
-        )
+        score_table = Table(score_data, colWidths=[4.2 * inch, 2.8 * inch])
+        _style_data_table(score_table, center_from_col=1, font_size=10)
         story.append(score_table)
-        story.append(Spacer(1, 14))
+        story.append(Spacer(1, 10))
 
         answers = details.get("answers", [])
         if answers:
-            story.append(Paragraph("Answer Table", heading_style))
-            a_data = [["Question", "Your Answer", "Correct Answer", "Result"]]
-            for a in answers:
-                user_ans = str(a.get("userAnswer", ""))
-                correct_ans = str(a.get("correctAnswer", ""))
+            story.append(Paragraph("PLATE-BY-PLATE BREAKDOWN", heading_style))
+            a_data = [["Plate", "Patient Response", "Expected (Normal)", "Status"]]
+            result_colors = []
+            for idx, a in enumerate(answers):
                 is_right = a.get("result", "") == "normal"
+                pid = a.get("plateId", idx + 1)
                 a_data.append(
                     [
-                        str(a.get("question", "")),
-                        user_ans,
-                        correct_ans,
+                        f"Plate #{pid} ({a.get('question', '')})",
+                        str(a.get("userAnswer", "") or "—"),
+                        str(a.get("correctAnswer", "")),
                         "Correct" if is_right else "Incorrect",
                     ]
                 )
+                result_colors.append(
+                    (
+                        "TEXTCOLOR",
+                        (3, idx + 1),
+                        (3, idx + 1),
+                        GREEN_TEXT if is_right else RED_TEXT,
+                    )
+                )
+                result_colors.append(("FONTNAME", (3, idx + 1), (3, idx + 1), "Helvetica-Bold"))
+
             a_table = Table(
-                a_data, colWidths=[1.5 * inch, 1.8 * inch, 1.8 * inch, 1.7 * inch]
+                a_data, colWidths=[2.1 * inch, 1.6 * inch, 1.7 * inch, 1.6 * inch]
             )
-            result_colors = [
-                (
-                    "TEXTCOLOR",
-                    (3, i + 1),
-                    (3, i + 1),
-                    colors.HexColor("#2e7d32")
-                    if row[3] == "Correct"
-                    else colors.HexColor("#c62828"),
-                )
-                for i, row in enumerate(a_data[1:])
-            ]
-            a_table.setStyle(
-                TableStyle(
-                    [
-                        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#3949ab")),
-                        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                        ("FONTSIZE", (0, 0), (-1, -1), 10),
-                        (
-                            "ROWBACKGROUNDS",
-                            (0, 1),
-                            (-1, -1),
-                            [colors.white, colors.HexColor("#f5f5f5")],
-                        ),
-                        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
-                        ("TOPPADDING", (0, 0), (-1, -1), 5),
-                        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-                        ("LEFTPADDING", (0, 0), (-1, -1), 6),
-                    ]
-                    + result_colors
-                )
-            )
+            _style_data_table(a_table, center_from_col=1, font_size=9.5, extra=result_colors)
             story.append(a_table)
 
     elif kind == "mosaic":
         summary = report.get("summary", {})
-        story.append(Paragraph("Score Summary", heading_style))
+        story.append(Paragraph("MOSAIC COLOR TEST SUMMARY", heading_style))
 
         total_tiles = summary.get("total_tiles", summary.get("total", 0))
         total_correct = summary.get("total_correct", summary.get("correct", 0))
@@ -2879,98 +2975,87 @@ def _generate_pdf_report(report: dict, filename: str, owner_user_id: int | None 
         ctrl_acc = summary.get("control_accuracy", 1.0)
 
         score_data = [
-            ["Metric", "Result"],
-            ["Total Tiles", str(total_tiles)],
-            ["Correctly Grouped", str(total_correct)],
-            ["Red-Green Plate", f"{rg_correct} / {rg_total} correct"],
-            ["Blue-Yellow Plate", f"{by_correct} / {by_total} correct"],
-            ["Red-Green Confusions", str(rg_errors)],
-            ["Blue-Yellow Confusions", str(trit_errors)],
-            ["Control Accuracy", f"{round(ctrl_acc * 100)}%"],
+            ["Metric", "Measured Value"],
+            ["Overall Tiles Correctly Grouped", f"{total_correct} / {total_tiles}"],
+            ["Red-Green Confusion Plate", f"{rg_correct} / {rg_total}"],
+            ["Blue-Yellow Confusion Plate", f"{by_correct} / {by_total}"],
+            ["Red-Green Axis Confusions", str(rg_errors)],
+            ["Blue-Yellow Axis Confusions", str(trit_errors)],
+            ["Control Plate Accuracy", f"{round(ctrl_acc * 100)}%"],
         ]
-        score_table = Table(score_data, colWidths=[2.5 * inch, 4.3 * inch])
-        score_table.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#3949ab")),
-                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                    ("FONTSIZE", (0, 0), (-1, -1), 11),
-                    (
-                        "ROWBACKGROUNDS",
-                        (0, 1),
-                        (-1, -1),
-                        [colors.white, colors.HexColor("#f5f5f5")],
-                    ),
-                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
-                    ("TOPPADDING", (0, 0), (-1, -1), 6),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
-                ]
-            )
-        )
+        score_table = Table(score_data, colWidths=[4.2 * inch, 2.8 * inch])
+        _style_data_table(score_table, center_from_col=1, font_size=10)
         story.append(score_table)
-        story.append(Spacer(1, 14))
+        story.append(Spacer(1, 10))
 
         details = report.get("details", [])
         if details:
-            story.append(Paragraph("Round Breakdown", heading_style))
+            story.append(Paragraph("ROUND-BY-ROUND BREAKDOWN", heading_style))
             a_data = [
-                [
-                    "Round",
-                    "Plate Type",
-                    "Correct Tiles",
-                    "RG Errors",
-                    "BY Errors",
-                    "Unassigned",
-                ]
+                ["Round", "Plate Type", "Tiles Correct", "RG Errors", "BY Errors", "Unassigned"]
             ]
-            for item in details:
+            row_styles = []
+            for idx, item in enumerate(details):
+                tot = item.get("total_assigned", 0) + item.get("unassigned", 0)
+                corr = item.get("correct", 0)
                 a_data.append(
                     [
-                        f"Round {item.get('id', '')}",
+                        f"Round {item.get('id', idx + 1)}",
                         str(item.get("label", item.get("type", ""))),
-                        f"{item.get('correct', 0)} / {item.get('total_assigned', 0) + item.get('unassigned', 0)}",
+                        f"{corr} / {tot}",
                         str(item.get("rg_errors", 0)),
                         str(item.get("tritan_errors", 0)),
                         str(item.get("unassigned", 0)),
                     ]
                 )
+                row_styles.append(
+                    (
+                        "TEXTCOLOR",
+                        (2, idx + 1),
+                        (2, idx + 1),
+                        GREEN_TEXT if item.get("is_correct") else RED_TEXT,
+                    )
+                )
+                row_styles.append(("FONTNAME", (2, idx + 1), (2, idx + 1), "Helvetica-Bold"))
 
             a_table = Table(
                 a_data,
-                colWidths=[
-                    0.8 * inch,
-                    1.4 * inch,
-                    1.2 * inch,
-                    1.0 * inch,
-                    1.0 * inch,
-                    1.0 * inch,
-                ],
+                colWidths=[0.9 * inch, 1.8 * inch, 1.2 * inch, 1.0 * inch, 1.0 * inch, 1.1 * inch],
             )
-            a_table.setStyle(
-                TableStyle(
-                    [
-                        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#3949ab")),
-                        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                        ("FONTSIZE", (0, 0), (-1, -1), 9),
-                        (
-                            "ROWBACKGROUNDS",
-                            (0, 1),
-                            (-1, -1),
-                            [colors.white, colors.HexColor("#f5f5f5")],
-                        ),
-                        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
-                        ("TOPPADDING", (0, 0), (-1, -1), 5),
-                        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-                        ("LEFTPADDING", (0, 0), (-1, -1), 6),
-                    ]
-                )
-            )
+            _style_data_table(a_table, center_from_col=2, font_size=9.5, extra=row_styles)
             story.append(a_table)
 
-    doc.build(story)
+    story.append(Spacer(1, 16))
+    advisory_table = Table(
+        [
+            [
+                Paragraph(
+                    "<b>Clinical Advisory &amp; Disclaimer:</b> This automated screening report is "
+                    "generated for preliminary awareness and educational review only. Screen "
+                    "brightness, ambient lighting, and display calibration can influence results. "
+                    "For formal clinical diagnosis or occupational certification, please consult a "
+                    "licensed optometrist or ophthalmologist.",
+                    advisory_style,
+                )
+            ]
+        ],
+        colWidths=[7.0 * inch],
+    )
+    advisory_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), ROW_ALT),
+                ("BOX", (0, 0), (-1, -1), 0.5, BORDER),
+                ("TOPPADDING", (0, 0), (-1, -1), 8),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+            ]
+        )
+    )
+    story.append(advisory_table)
+
+    doc.build(story, onFirstPage=_draw_page_chrome, onLaterPages=_draw_page_chrome)
     buffer.seek(0)
     return send_file(
         buffer,
