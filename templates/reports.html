@@ -110,7 +110,14 @@
         .stat-card p { font-size: 11px; line-height: 1.25; margin-top: 4px; }
         .charts-row { grid-template-columns: minmax(0, 1fr); }
         .reports-table-container, .chart-container { padding: 18px 14px; }
-        .reports-table th, .reports-table td { padding: 10px 8px; font-size: 13px; }
+        .reports-table { min-width: 650px; }
+        .reports-table th, .reports-table td { padding: 10px 10px; font-size: 13px; }
+        .reports-table th:nth-child(1), .reports-table td:nth-child(1),
+        .reports-table th:nth-child(2), .reports-table td:nth-child(2),
+        .reports-table th:nth-child(3), .reports-table td:nth-child(3),
+        .reports-table th:nth-child(5), .reports-table td:nth-child(5),
+        .reports-table th:nth-child(6), .reports-table td:nth-child(6) { white-space: nowrap; }
+        .reports-table th:nth-child(4), .reports-table td:nth-child(4) { min-width: 210px; }
     }
 </style>
 {% endblock %}
@@ -125,7 +132,7 @@
       {% endif %}
     {% endwith %}
 
-    <h1 style="margin-bottom: 46px;">Reports &amp; Analytics</h1>
+    <h1 style="margin-bottom: 22px;">Reports &amp; Analytics</h1>
 
     <div class="stats-grid">
         <div class="glass-panel stat-card">

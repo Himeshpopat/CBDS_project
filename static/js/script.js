@@ -14,21 +14,11 @@ let mosaicTileState = [];
 
 document.addEventListener("DOMContentLoaded", function () {
   // ── Shared B/W mode restore & toggle buttons ──────────────────────────────
-  function syncModeIcons() {
-    const isBw = document.body.classList.contains("bw-mode");
-    document.querySelectorAll(".mobile-mode-btn").forEach(function (btn) {
-      btn.textContent = isBw ? "☀️" : "🌙";
-    });
-  }
   if (localStorage.getItem("mode") === "bw") {
     document.body.classList.add("bw-mode");
   }
-  syncModeIcons();
   document.querySelectorAll(".mode-btn").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      toggleBW();
-      syncModeIcons();
-    });
+    btn.addEventListener("click", toggleBW);
   });
 
   // ── Mobile navbar hamburger toggle ────────────────────────────────────────

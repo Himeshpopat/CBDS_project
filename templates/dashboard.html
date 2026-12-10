@@ -90,6 +90,8 @@
     .history-panel { padding: 14px 20px; margin: 0 auto; }
     .history-panel th,
     .history-panel td { padding: 8px 12px; font-size: 14px; }
+    .history-panel th:first-child,
+    .history-panel td:first-child { white-space: nowrap; }
 
     @media(max-width: 900px) {
         .dashboard-grid.compact-row {
@@ -98,12 +100,19 @@
     }
 
     @media(max-width: 600px) {
+        .dash-hero {
+            margin: 18px auto 24px;
+        }
         .dash-top-row {
             flex-direction: column;
             align-items: center;
             text-align: center;
+            gap: 4px;
+            margin-bottom: 22px;
         }
-        .dash-top-row h1 { text-align: center; }
+        .dash-top-row .eyebrow { margin-bottom: 10px; }
+        .dash-top-row h1 { text-align: center; margin-bottom: 10px; line-height: 1.18; }
+        .dash-top-row p { margin-bottom: 16px; line-height: 1.5; }
         .dashboard-grid.compact-row {
             grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 12px;

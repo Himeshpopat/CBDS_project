@@ -776,6 +776,10 @@ body.bw-mode .nav-logout-btn:hover {
   text-align: left;
 }
 
+.mobile-mode-btn .icon-sun { display: none; }
+body.bw-mode .mobile-mode-btn .icon-moon { display: none; }
+body.bw-mode .mobile-mode-btn .icon-sun { display: block; }
+
 .mobile-nav-suffix {
   display: none;
 }
@@ -810,28 +814,36 @@ body.bw-mode .nav-logout-btn:hover {
     flex-shrink: 0;
   }
   .mobile-mode-btn {
+    box-sizing: border-box;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 32px;
     height: 32px;
     padding: 0;
+    margin: 0;
     font-size: 15px;
     line-height: 1;
     border-radius: 8px;
-    margin-left: 0;
     flex-shrink: 0;
+  }
+  .mobile-mode-btn:hover {
+    transform: none;
+    box-shadow: none;
+    background: rgba(255, 255, 255, 0.14);
   }
   .mobile-nav-suffix {
     display: inline;
   }
   .nav-toggle {
+    box-sizing: border-box;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 32px;
     height: 32px;
     padding: 0;
+    margin: 0;
     border-radius: 8px;
     background: rgba(255, 255, 255, 0.08);
     border: 1px solid rgba(255, 255, 255, 0.2);
