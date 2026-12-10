@@ -21,24 +21,45 @@
     .ur-mod-diag { font-size: 13.5px; color: rgba(255, 255, 255, 0.86); line-height: 1.45; margin: 0; }
     .ur-mod-foot { font-size: 12px; color: rgba(255, 255, 255, 0.6); padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 
+    .ur-mod-head { display: block; }
     .ur-actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+    .ur-secondary-actions { display: contents; }
     .btn-outline-ur { background: transparent; border: 2px solid rgba(255, 255, 255, 0.35); color: #fff; }
     .btn-outline-ur:hover { background: rgba(255, 255, 255, 0.1); box-shadow: none; }
 
     @media (max-width: 820px) {
-        .ur-mods-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-        .ur-banner { padding: 20px 16px; }
-        .ur-actions { flex-direction: column; }
-        .ur-actions button { width: 100%; }
+        .ur-mods-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 20px; }
+    }
+    @media (max-width: 768px) {
+        .ur-hero-eyebrow { margin-bottom: 10px; }
+        .ur-hero-h1 { margin: 4px 0 10px !important; }
+        .ur-hero-disclaimer { margin: 0 auto 20px !important; font-size: 13px; line-height: 1.45; }
+        .ur-banner { padding: 18px 16px; border-radius: 18px; margin-bottom: 16px; }
+        .ur-banner-top { flex-wrap: nowrap; justify-content: space-between; align-items: center; gap: 6px; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+        .ur-badge { padding: 4px 8px; font-size: clamp(9.5px, 2.5vw, 11px); letter-spacing: 0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+        .ur-consensus { font-size: 1.12rem; margin: 0 0 8px; line-height: 1.35; }
+        .ur-explain { font-size: 13.5px; line-height: 1.55; margin-bottom: 12px; }
+        .ur-meta-row { flex-direction: column; gap: 6px; font-size: 12.5px; padding-top: 10px; }
+        .ur-alert { padding: 12px 14px; font-size: 13px; border-radius: 12px; margin-bottom: 14px; }
+        .ur-mod-card { padding: 16px 15px; border-radius: 16px; gap: 10px; }
+        .ur-mod-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+        .ur-mod-card h3 { font-size: 13.5px; }
+        .ur-mod-score { font-size: 1.2rem; margin: 0; white-space: nowrap; }
+        .ur-mod-diag { font-size: 13.5px; line-height: 1.45; margin-top: 6px; }
+        .ur-mod-foot { font-size: 12px; padding-top: 9px; line-height: 1.45; }
+        .ur-actions { flex-direction: column; gap: 10px; margin-top: 4px; }
+        .ur-actions > button { width: 100%; border-radius: 12px; padding: 12px 14px; font-size: 14.5px; }
+        .ur-secondary-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+        .ur-secondary-actions button { width: 100%; border-radius: 12px; padding: 11px 8px; font-size: 13px; white-space: nowrap; }
     }
 </style>
 {% endblock %}
 
 {% block content %}
 <section class="hero">
-    <span class="eyebrow">Cross-Test Clinical Synthesis</span>
-    <h1 style="margin-bottom: 14px;">Unified Screening Report</h1>
-    <p class="disclaimer" style="margin: 0 auto 24px;">Combines your latest Ishihara, Farnsworth D-15, and Mosaic screening outputs. Screening results are not a clinical diagnosis.</p>
+    <span class="eyebrow ur-hero-eyebrow">Cross-Test Clinical Synthesis</span>
+    <h1 class="ur-hero-h1" style="margin-bottom: 14px;">Unified Screening Report</h1>
+    <p class="disclaimer ur-hero-disclaimer" style="margin: 0 auto 24px;">Combines your latest Ishihara, Farnsworth D-15, and Mosaic screening outputs. Screening results are not a clinical diagnosis.</p>
 
     <div class="ur-shell">
         <div class="glass-panel ur-banner">
@@ -77,12 +98,17 @@
             {% set m = profile.modalities.get(key) %}
             <div class="glass-panel ur-mod-card">
                 <div>
-                    <h3>{{ title }}</h3>
+                    <div class="ur-mod-head">
+                        <h3>{{ title }}</h3>
+                        {% if m %}
+                        <div class="ur-mod-score">{{ m.score }} / {{ m.total }}</div>
+                        {% else %}
+                        <div class="ur-mod-score" style="color: rgba(255,255,255,0.45); font-size: 1.05em;">Not Taken</div>
+                        {% endif %}
+                    </div>
                     {% if m %}
-                    <div class="ur-mod-score">{{ m.score }} / {{ m.total }}</div>
                     <p class="ur-mod-diag">{{ m.diagnosis }}</p>
                     {% else %}
-                    <div class="ur-mod-score" style="color: rgba(255,255,255,0.45); font-size: 1.2em;">Not Taken Yet</div>
                     <p class="ur-mod-diag" style="opacity: 0.75;">Complete this test to include it in your cross-test profile.</p>
                     {% endif %}
                 </div>
@@ -101,9 +127,13 @@
         <div class="ur-actions">
             {% if profile.has_data %}
             <button type="button" data-href="{{ url_for('download_unified_report') }}">Download Unified Clinical PDF</button>
-            <button type="button" class="btn-outline-ur" data-href="{{ url_for('simulation') }}">Preview in Personalized Simulator</button>
-            {% endif %}
+            <div class="ur-secondary-actions">
+                <button type="button" class="btn-outline-ur" data-href="{{ url_for('simulation') }}">Personalized Simulator</button>
+                <button type="button" class="btn-outline-ur" data-href="{{ url_for('reports') }}">My Reports</button>
+            </div>
+            {% else %}
             <button type="button" class="btn-outline-ur" data-href="{{ url_for('reports') }}">Back to My Reports</button>
+            {% endif %}
         </div>
     </div>
 </section>
