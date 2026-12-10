@@ -169,6 +169,79 @@
         position: relative;
     }
 
+    .sim-severity-bar {
+        display: none;
+        width: 100%;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        padding-top: 12px;
+        margin-top: 4px;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        flex-wrap: wrap;
+    }
+
+    .sim-severity-bar.is-visible {
+        display: flex;
+    }
+
+    .sim-severity-label {
+        font-size: 13px;
+        font-weight: 600;
+        color: #ffc83c;
+        min-width: 195px;
+        text-align: center;
+    }
+
+    .sim-severity-slider {
+        flex: 1;
+        max-width: 280px;
+        min-width: 160px;
+        margin: 0;
+        padding: 0;
+        accent-color: #4facfe;
+        cursor: pointer;
+    }
+
+    .sim-profile-banner {
+        width: 100%;
+        padding: 12px 18px;
+        border-radius: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        text-align: left;
+        box-sizing: border-box;
+    }
+
+    .sim-profile-text {
+        flex: 1;
+        min-width: 210px;
+    }
+
+    .sim-profile-title {
+        font-size: 13.5px;
+        font-weight: 700;
+        color: #ffc83c;
+        margin: 0 0 3px;
+    }
+
+    .sim-profile-note {
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.75);
+        margin: 0;
+        line-height: 1.4;
+    }
+
+    .sim-profile-btn {
+        padding: 8px 16px;
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
     .image-box h3 {
         margin: 0;
         font-size: 14px;
@@ -228,6 +301,10 @@
         .sim-select-trigger { padding: 9px 26px 9px 10px; font-size: clamp(10.8px, 2.85vw, 13px); }
         .sim-select-trigger svg { right: 10px; }
         .sim-select-menu { left: auto; right: 0; transform: none; }
+        .sim-severity-bar { grid-column: 1 / -1; flex-direction: column; gap: 8px; }
+        .sim-severity-slider { width: 100%; max-width: 100%; }
+        .sim-profile-banner { padding: 12px 14px; }
+        .sim-profile-btn { width: 100%; }
         .image-box { height: 210px; padding: 14px; }
     }
 </style>
@@ -264,7 +341,22 @@
                 <option value="tritanopia">Tritanopia (Blue-Yellow)</option>
             </select>
         </div>
+
+        <div class="sim-severity-bar" id="simSeverityBar">
+            <span class="sim-severity-label" id="simSeverityLabel">Severity: 100% (Dichromacy)</span>
+            <input type="range" id="simSeverityRange" class="sim-severity-slider" min="0" max="100" step="5" value="100" aria-label="Deficiency severity percentage">
+        </div>
     </div>
+
+    {% if sim_preset and sim_preset.is_estimated %}
+    <div class="glass-panel sim-profile-banner" id="simProfileBanner">
+        <div class="sim-profile-text">
+            <p class="sim-profile-title">Your Screening Estimate: {{ sim_preset.label }}</p>
+            <p class="sim-profile-note">{{ sim_preset.note }} Estimated from screening tests — not a clinical diagnosis.</p>
+        </div>
+        <button type="button" class="sim-profile-btn" id="applyMyProfileBtn">Apply My Profile</button>
+    </div>
+    {% endif %}
 
     <p id="simUploadError" style="display:none; color:#ff8a80; font-size:13.5px; margin:0;" role="alert"></p>
 
@@ -291,5 +383,6 @@
 {% endblock %}
 
 {% block scripts %}
+<script type="application/json" id="sim-preset-data">{{ sim_preset | tojson }}</script>
 <script src="{{ url_for('static', filename='js/sim.js') }}"></script>
 {% endblock %}

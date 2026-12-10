@@ -1,0 +1,50 @@
+<div class="glass-panel dr-banner" id="drBanner" data-tone="muted">
+    <div class="dr-top">
+        <div class="dr-summary">
+            <span class="dr-dot" aria-hidden="true"></span>
+            <span class="dr-title">Display Readiness:</span>
+            <span class="dr-status-pill" id="drStatusText">Not Verified</span>
+        </div>
+        <button type="button" class="dr-toggle-btn" id="drToggleBtn" aria-expanded="false" aria-controls="drBody">Check Screen</button>
+    </div>
+
+    <div class="dr-body" id="drBody" hidden>
+        <p class="dr-note">Verify your screen before screening. Browser checks assess contrast clipping and viewing setup; they do not replace hardware colorimeter calibration.</p>
+
+        <div class="dr-steps-row" aria-label="Dark and light luminance contrast verification patches">
+            <div class="dr-patch-group">
+                <span class="dr-patch-label">Dark Steps</span>
+                <div class="dr-patches">
+                    <span class="dr-patch" style="background:#0a0a0a;"></span>
+                    <span class="dr-patch" style="background:#1c1c1c;"></span>
+                    <span class="dr-patch" style="background:#303030;"></span>
+                    <span class="dr-patch" style="background:#464646;"></span>
+                </div>
+            </div>
+            <div class="dr-patch-group">
+                <span class="dr-patch-label">Light Steps</span>
+                <div class="dr-patches">
+                    <span class="dr-patch" style="background:#c8c8c8;"></span>
+                    <span class="dr-patch" style="background:#dcdcdc;"></span>
+                    <span class="dr-patch" style="background:#ededed;"></span>
+                    <span class="dr-patch" style="background:#ffffff;"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="dr-checks">
+            <label class="dr-check-item">
+                <input type="checkbox" id="drContrastOk">
+                <span>I can clearly distinguish all 4 dark and 4 light contrast steps.</span>
+            </label>
+            <label class="dr-check-item">
+                <input type="checkbox" id="drFiltersOff">
+                <span>Night Shift, blue-light filters, and tinted lenses are OFF.</span>
+            </label>
+            <label class="dr-check-item">
+                <input type="checkbox" id="drLightingOk">
+                <span>Screen brightness is comfortable in glare-free room lighting.</span>
+            </label>
+        </div>
+    </div>
+</div>

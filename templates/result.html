@@ -151,7 +151,7 @@
         <div class="glass-panel result-banner">
             <h2>{{ report.test_name }}</h2>
             <div class="diagnosis-pill">{{ report.diagnosis }}</div>
-            <p class="result-meta">Completed: {{ report.timestamp }}</p>
+            <p class="result-meta">Completed: {{ report.timestamp }}{% if report.display_readiness %} &nbsp;|&nbsp; Display Readiness: <strong>{{ report.display_readiness.status }}</strong>{% endif %}</p>
         </div>
 
         {% if report.kind == 'ishihara' %}

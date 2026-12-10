@@ -90,7 +90,8 @@
 {% block content %}
 <section class="hero d15-hero">
     <h1>Farnsworth D-15 Test</h1>
-    <p class="page-subtitle" style="margin: 18px auto 40px;">Arrange the 14 colored discs into a smooth hue gradient from START to END.</p>
+    <p class="page-subtitle" style="margin: 18px auto 26px;">Arrange the 14 colored discs into a smooth hue gradient from START to END.</p>
+    {% include "_display_readiness.html" %}
 
     <div class="d15-wrapper">
         <div class="step-cards">
@@ -118,6 +119,7 @@
 <form id="d15Form" method="POST" action="{{ url_for('submit_d15') }}" style="display:none;">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" id="orderField" name="disc_order" value="">
+    <input type="hidden" name="displayReadinessJson" value="">
 </form>
 {% endblock %}
 

@@ -141,6 +141,7 @@ _ALLOWED_DOWNLOAD_ENDPOINTS = {
     "download_ishihara_report",
     "download_report",
     "download_mosaic_report",
+    "download_unified_report",
 }
 _EMAIL_RE = re.compile(
     r"^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$"
@@ -876,6 +877,356 @@ def get_test_result_by_id(result_id: int) -> dict | None:
     return dict(row) if row else None
 
 
+def _parse_display_readiness(raw_json: str) -> dict:
+    """Validate and summarize browser-side display readiness self-check metadata."""
+    default = {
+        "checked": False,
+        "status": "Unverified",
+        "tone": "muted",
+        "contrast_ok": False,
+        "filters_off": False,
+        "lighting_ok": False,
+        "bw_mode": False,
+        "gamut": "unknown",
+    }
+    if not raw_json or not isinstance(raw_json, str) or len(raw_json) > 1024:
+        return default
+    try:
+        parsed = json.loads(raw_json)
+    except (json.JSONDecodeError, TypeError):
+        return default
+    if not isinstance(parsed, dict):
+        return default
+
+    checked = bool(parsed.get("checked", False))
+    contrast_ok = bool(parsed.get("contrast_ok", False))
+    filters_off = bool(parsed.get("filters_off", False))
+    lighting_ok = bool(parsed.get("lighting_ok", False))
+    bw_mode = bool(parsed.get("bw_mode", False))
+    gamut = str(parsed.get("gamut", "unknown")).strip().lower()
+    if gamut not in {"p3", "srgb", "unknown"}:
+        gamut = "unknown"
+
+    if not checked:
+        status = "Unverified"
+        tone = "muted"
+    elif contrast_ok and filters_off and lighting_ok and not bw_mode:
+        status = "Optimal (User-Verified)"
+        tone = "good"
+    else:
+        status = "Suboptimal (Conditions Flagged)"
+        tone = "warn"
+
+    return {
+        "checked": checked,
+        "status": status,
+        "tone": tone,
+        "contrast_ok": contrast_ok,
+        "filters_off": filters_off,
+        "lighting_ok": lighting_ok,
+        "bw_mode": bw_mode,
+        "gamut": gamut,
+    }
+
+
+def _get_user_or_guest_tests() -> list[dict]:
+    """Return test rows owned strictly by the logged-in user or current guest session."""
+    user_id = session.get("user_id")
+    if user_id:
+        return get_all_test_results(user_id)
+
+    guest_id_set = {
+        int(gid)
+        for gid in (session.get("guest_test_ids") or [])
+        if isinstance(gid, int) and not isinstance(gid, bool)
+    }
+    if not guest_id_set:
+        return []
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id, test_type, score, total_questions, diagnosis, timestamp, answers_json, report_data "
+            "FROM test_results WHERE user_id IS NULL ORDER BY id DESC LIMIT 40"
+        ).fetchall()
+    return [dict(r) for r in rows if r["id"] in guest_id_set]
+
+
+def _classify_modality_finding(test_type: str, diagnosis: str, rdata: dict) -> dict:
+    """Map an individual test diagnosis string into structured clinical axis & tier."""
+    dlow = (diagnosis or "").lower()
+    summary = rdata.get("summary") if isinstance(rdata, dict) else {}
+    summary = summary if isinstance(summary, dict) else {}
+
+    if "inconclusive" in dlow or "insufficient" in dlow:
+        return {"axis": "Inconclusive", "tier": "inconclusive", "valid": False}
+
+    if "near normal" in dlow:
+        return {"axis": "Normal", "tier": "borderline", "valid": True}
+    if "normal" in dlow:
+        return {"axis": "Normal", "tier": "normal", "valid": True}
+
+    axis = "Unclear"
+    if "protan" in dlow:
+        axis = "Protan"
+    elif "deutan" in dlow:
+        axis = "Deutan"
+    elif "tritan" in dlow or "blue-yellow" in dlow:
+        axis = "Tritan"
+    elif "red-green" in dlow:
+        axis = "Red-Green"
+    elif "multiple" in dlow or "general" in dlow:
+        axis = "General"
+
+    if test_type == "d15" and axis == "Unclear":
+        ca = summary.get("confusion_axis")
+        if ca in {"Protan", "Deutan", "Tritan"}:
+            axis = ca
+
+    if "severe" in dlow or "protanopia" in dlow or "deuteranopia" in dlow or "tritanopia" in dlow:
+        tier = "severe"
+    elif "significant" in dlow or "moderate" in dlow or "anomaly" in dlow:
+        tier = "moderate"
+    elif "mild" in dlow:
+        tier = "mild"
+    elif "borderline" in dlow or "possible" in dlow:
+        tier = "borderline"
+    else:
+        tier = "moderate"
+
+    return {"axis": axis, "tier": tier, "valid": True}
+
+
+def build_unified_profile(tests: list[dict]) -> dict:
+    """Synthesize Ishihara, D-15, and Mosaic results into one clinician-ready profile."""
+    modality_labels = {
+        "ishihara": "Ishihara Plate Test",
+        "d15": "Farnsworth D-15",
+        "mosaic": "Mosaic Color Test",
+    }
+    latest_by_type = {}
+    for row in tests:
+        tt = row.get("test_type")
+        if tt in modality_labels and tt not in latest_by_type:
+            rdata = {}
+            raw_rd = row.get("report_data")
+            if isinstance(raw_rd, str) and raw_rd:
+                try:
+                    rdata = json.loads(raw_rd)
+                except (json.JSONDecodeError, TypeError):
+                    rdata = {}
+            cls = _classify_modality_finding(tt, row.get("diagnosis", ""), rdata)
+            readiness = rdata.get("display_readiness") if isinstance(rdata, dict) else None
+            if not isinstance(readiness, dict):
+                readiness = _parse_display_readiness("")
+            latest_by_type[tt] = {
+                "id": row.get("id"),
+                "test_type": tt,
+                "label": modality_labels[tt],
+                "score": row.get("score"),
+                "total": row.get("total_questions"),
+                "diagnosis": row.get("diagnosis", ""),
+                "timestamp": row.get("timestamp", ""),
+                "axis": cls["axis"],
+                "tier": cls["tier"],
+                "valid": cls["valid"],
+                "readiness": readiness,
+                "summary": rdata.get("summary", {}) if isinstance(rdata, dict) else {},
+            }
+
+    completed_types = list(latest_by_type.keys())
+    missing_tests = [
+        modality_labels[k] for k in ("ishihara", "d15", "mosaic") if k not in latest_by_type
+    ]
+    valid_mods = [m for m in latest_by_type.values() if m["valid"]]
+    inconclusive_mods = [m for m in latest_by_type.values() if not m["valid"]]
+    inconclusive_notes = [
+        f"{m['label']}: {m['diagnosis']}" for m in inconclusive_mods
+    ]
+
+    # Latest display readiness across available tests
+    latest_readiness = _parse_display_readiness("")
+    if tests:
+        for row in tests:
+            raw_rd = row.get("report_data")
+            if isinstance(raw_rd, str) and raw_rd:
+                try:
+                    rd = json.loads(raw_rd)
+                    if isinstance(rd.get("display_readiness"), dict):
+                        latest_readiness = rd["display_readiness"]
+                        break
+                except (json.JSONDecodeError, TypeError):
+                    pass
+
+    if not completed_types:
+        return {
+            "has_data": False,
+            "completed_count": 0,
+            "valid_count": 0,
+            "missing_tests": missing_tests,
+            "modalities": latest_by_type,
+            "consensus_title": "No Screening Results Yet",
+            "agreement_level": "Incomplete",
+            "clinical_explanation": "Complete at least one screening test (Ishihara, Farnsworth D-15, or Mosaic) to generate a unified color vision profile.",
+            "inconclusive_notes": [],
+            "latest_readiness": latest_readiness,
+            "simulator_preset": {
+                "axis": "normal",
+                "severity": 0,
+                "label": "Normal Vision (No Screening Data)",
+                "note": "Take a screening test first to unlock your personalized preset.",
+                "is_estimated": False,
+            },
+        }
+
+    if not valid_mods:
+        return {
+            "has_data": True,
+            "completed_count": len(completed_types),
+            "valid_count": 0,
+            "missing_tests": missing_tests,
+            "modalities": latest_by_type,
+            "consensus_title": "Screening Inconclusive — Retest Recommended",
+            "agreement_level": "Inconclusive",
+            "clinical_explanation": "Available test submissions were flagged as inconclusive (e.g., control plate accuracy below threshold). Repeat testing under verified display conditions is recommended.",
+            "inconclusive_notes": inconclusive_notes,
+            "latest_readiness": latest_readiness,
+            "simulator_preset": {
+                "axis": "normal",
+                "severity": 0,
+                "label": "Inconclusive Screening",
+                "note": "Inconclusive results cannot estimate a color vision profile.",
+                "is_estimated": False,
+            },
+        }
+
+    # Analyze valid modalities
+    abnormal_mods = [m for m in valid_mods if m["axis"] != "Normal"]
+    normal_mods = [m for m in valid_mods if m["axis"] == "Normal"]
+
+    ish = latest_by_type.get("ishihara")
+    d15_m = latest_by_type.get("d15")
+    mos = latest_by_type.get("mosaic")
+
+    rg_axes = {"Protan", "Deutan", "Red-Green"}
+    abnormal_axes = [m["axis"] for m in abnormal_mods]
+
+    def _highest_tier(mods):
+        rank = {"normal": 0, "borderline": 1, "mild": 2, "moderate": 3, "severe": 4}
+        return max((m["tier"] for m in mods), key=lambda t: rank.get(t, 0))
+
+    # Determine consensus title, agreement level, and explanation
+    if not abnormal_mods:
+        agreement_level = "Consistent" if len(valid_mods) >= 2 else "Single-Test Screening Only"
+        consensus_title = (
+            "Normal Color Vision (Cross-Validated)"
+            if len(valid_mods) >= 2
+            else "Normal Color Vision (Preliminary)"
+        )
+        tritan_checked = (d15_m and d15_m["valid"]) or (mos and mos["valid"])
+        if tritan_checked:
+            clinical_explanation = (
+                "All completed valid screening modalities indicate normal color discrimination across tested pathways. "
+                "Consumer screens cannot replace calibrated clinical testing for occupational certification."
+            )
+        else:
+            clinical_explanation = (
+                "Ishihara screening passed within normal limits. Note that Ishihara plates screen primarily for red-green "
+                "deficiencies; completing Farnsworth D-15 or Mosaic is recommended to screen blue-yellow (tritan) pathways."
+            )
+        sim_axis = "normal"
+        sim_severity = 0
+        sim_label = "Normal Color Vision (0%)"
+        sim_note = "Your screening tests align with normal trichromatic vision."
+    else:
+        # Resolve dominant axis cleanly
+        specific_axes = [a for a in abnormal_axes if a in {"Protan", "Deutan", "Tritan"}]
+        has_rg = any(a in rg_axes for a in abnormal_axes)
+        has_tritan = "Tritan" in abnormal_axes
+
+        # Check clinical split: Ishihara RG abnormal + D-15 Normal (classic mild anomalous trichromacy pattern)
+        if (
+            ish and ish["valid"] and ish["axis"] in rg_axes
+            and d15_m and d15_m["valid"] and d15_m["axis"] == "Normal"
+            and not has_tritan
+        ):
+            agreement_level = "Expected Clinical Split (Mild Signal)"
+            chosen_axis = ish["axis"] if ish["axis"] in {"Protan", "Deutan"} else "Red-Green"
+            consensus_title = f"Mild {chosen_axis} Screening Signal (Ishihara Positive, D-15 Passed)"
+            clinical_explanation = (
+                "Ishihara detected red-green plate errors while Farnsworth D-15 arrangement remained normal/near-normal. "
+                "Clinically, this pattern is consistent with mild anomalous trichromacy (where D-15 often passes) or "
+                "screen/lighting variance. Repeat under optimal display conditions or consult an eye-care specialist."
+            )
+            est_tier = "mild"
+        elif has_rg and has_tritan and "General" not in abnormal_axes:
+            agreement_level = "Conflicting Axes"
+            chosen_axis = specific_axes[0] if specific_axes else "General"
+            consensus_title = "Mixed / Conflicting Screening Signals (RG & Blue-Yellow)"
+            clinical_explanation = (
+                "Different tests flagged both red-green and blue-yellow axes. Mixed findings can result from uncalibrated "
+                "display filters (e.g., Night Shift), fatigue, or broader color discrimination loss. Clinical evaluation is advised."
+            )
+            est_tier = _highest_tier(abnormal_mods)
+        elif len(set(a if a not in {"Protan", "Deutan"} else "RG" for a in abnormal_axes)) == 1 and not normal_mods and len(valid_mods) >= 2:
+            agreement_level = "Consistent"
+            chosen_axis = specific_axes[0] if specific_axes else abnormal_axes[0]
+            est_tier = _highest_tier(abnormal_mods)
+            tier_title = est_tier.capitalize()
+            consensus_title = f"Consistent {chosen_axis} Screening Signal ({tier_title})"
+            clinical_explanation = (
+                f"Multiple screening modalities independently flagged the {chosen_axis} pathway. "
+                "Because online displays are uncalibrated, severity tiers are screening estimates rather than formal diagnoses."
+            )
+        else:
+            agreement_level = "Partial Agreement" if len(valid_mods) >= 2 else "Single-Test Screening Only"
+            chosen_axis = specific_axes[0] if specific_axes else abnormal_axes[0]
+            est_tier = _highest_tier(abnormal_mods)
+            consensus_title = f"{chosen_axis} Screening Signal ({est_tier.capitalize()})"
+            clinical_explanation = (
+                "Available valid screening data suggests reduced color discrimination along the flagged pathway. "
+                "Completing all three modalities improves cross-validation."
+            )
+
+        # Derive personalized simulator preset
+        severity_map = {"borderline": 35, "mild": 45, "moderate": 70, "severe": 100}
+        sim_severity = severity_map.get(est_tier, 65)
+        if chosen_axis == "Protan":
+            sim_axis = "protanopia"
+            sim_label = f"Estimated Protan ({est_tier.capitalize()}, {sim_severity}%)"
+            sim_note = "Estimated from your screening profile using Machado (2009) linear-sRGB interpolation."
+        elif chosen_axis == "Deutan":
+            sim_axis = "deuteranopia"
+            sim_label = f"Estimated Deutan ({est_tier.capitalize()}, {sim_severity}%)"
+            sim_note = "Estimated from your screening profile using Machado (2009) linear-sRGB interpolation."
+        elif chosen_axis == "Tritan":
+            sim_axis = "tritanopia"
+            sim_label = f"Estimated Tritan ({est_tier.capitalize()}, {sim_severity}%)"
+            sim_note = "Estimated from your screening profile using Machado (2009) linear-sRGB interpolation."
+        else:
+            sim_axis = "deuteranopia"
+            sim_label = f"Estimated Red-Green ({est_tier.capitalize()}, {sim_severity}%)"
+            sim_note = "Axis was not separated between Protan/Deutan; preview defaults to Deutan (most common red-green type)."
+
+    return {
+        "has_data": True,
+        "completed_count": len(completed_types),
+        "valid_count": len(valid_mods),
+        "missing_tests": missing_tests,
+        "modalities": latest_by_type,
+        "consensus_title": consensus_title,
+        "agreement_level": agreement_level,
+        "clinical_explanation": clinical_explanation,
+        "inconclusive_notes": inconclusive_notes,
+        "latest_readiness": latest_readiness,
+        "simulator_preset": {
+            "axis": sim_axis,
+            "severity": sim_severity,
+            "label": sim_label,
+            "note": sim_note,
+            "is_estimated": True,
+        },
+    }
+
+
 def _get_authorized_report(report_id: int) -> dict | None:
     """
     Verify that report_id belongs to the current logged-in user, or to the
@@ -1570,6 +1921,9 @@ def submit_mosaic():
     }
 
     diagnosis = diagnose_mosaic(summary)
+    display_readiness = _parse_display_readiness(
+        request.form.get("displayReadinessJson", "")
+    )
 
     report = {
         "test_name": "Mosaic Color Test",
@@ -1577,6 +1931,7 @@ def submit_mosaic():
         "details": details,
         "summary": summary,
         "diagnosis": diagnosis,
+        "display_readiness": display_readiness,
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
 
@@ -2233,13 +2588,20 @@ def about():
 
 @app.route("/simulation")
 def simulation():
-    return render_template("simulation.html")
+    profile = build_unified_profile(_get_user_or_guest_tests())
+    return render_template(
+        "simulation.html",
+        sim_preset=profile.get("simulator_preset"),
+        unified_profile=profile,
+    )
 
 
 @app.route("/reports")
 def reports():
     user_id = session.get("user_id")
     if not user_id:
+        guest_tests = _get_user_or_guest_tests()
+        guest_profile = build_unified_profile(guest_tests) if guest_tests else None
         return render_template(
             "reports.html",
             tests=[],
@@ -2247,9 +2609,11 @@ def reports():
             ishihara_count=0,
             d15_count=0,
             mosaic_count=0,
+            unified_profile=guest_profile,
         )
 
     tests = get_all_test_results(user_id)
+    unified_profile = build_unified_profile(tests)
     ishihara_count = sum(1 for t in tests if t.get("test_type") == "ishihara")
     d15_count = sum(1 for t in tests if t.get("test_type") == "d15")
     mosaic_count = sum(1 for t in tests if t.get("test_type") == "mosaic")
@@ -2272,7 +2636,15 @@ def reports():
         ishihara_count=ishihara_count,
         d15_count=d15_count,
         mosaic_count=mosaic_count,
+        unified_profile=unified_profile,
     )
+
+
+@app.route("/unified-report")
+def unified_report():
+    tests = _get_user_or_guest_tests()
+    profile = build_unified_profile(tests)
+    return render_template("unified_report.html", profile=profile)
 
 
 # ---------------------------------------------------------------------------
@@ -2446,6 +2818,9 @@ def ishihara_submit():
         round((normal_score / total_questions) * 100) if total_questions else 0
     )
 
+    display_readiness = _parse_display_readiness(
+        request.form.get("displayReadinessJson", "")
+    )
     report = {
         "test_name": "Ishihara Color Vision Test",
         "kind": "ishihara",
@@ -2463,6 +2838,7 @@ def ishihara_submit():
             "total": total_questions,
         },
         "diagnosis": diagnosis,
+        "display_readiness": display_readiness,
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
 
@@ -2512,6 +2888,9 @@ def submit_d15():
 
     summary = score_d15(user_order)
     diagnosis = diagnose_d15(summary)
+    display_readiness = _parse_display_readiness(
+        request.form.get("displayReadinessJson", "")
+    )
 
     report = {
         "test_name": "Farnsworth D-15 Color Vision Test",
@@ -2519,6 +2898,7 @@ def submit_d15():
         "details": summary,
         "summary": summary,
         "diagnosis": diagnosis,
+        "display_readiness": display_readiness,
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
 
@@ -2657,6 +3037,7 @@ _PDF_FILENAMES = {
     "ishihara": "Ishihara_Test_Report.pdf",
     "d15": "Farnsworth_D15_Test_Report.pdf",
     "mosaic": "Mosaic_Test_Report.pdf",
+    "unified": "Unified_Color_Vision_Screening_Report.pdf",
 }
 
 
@@ -2722,6 +3103,37 @@ def download_report():
 @limiter.limit("15 per minute; 60 per hour")
 def download_mosaic_report():
     return _handle_pdf_download("mosaic", "Mosaic_Test_Report.pdf")
+
+
+@app.route("/download-unified-report")
+@limiter.limit("15 per minute; 60 per hour")
+def download_unified_report():
+    user_id = session.get("user_id")
+    if not user_id:
+        session["pending_download"] = {
+            "endpoint": "download_unified_report",
+            "id": None,
+        }
+        return redirect(url_for("login"))
+
+    tests = get_all_test_results(user_id)
+    profile = build_unified_profile(tests)
+    if not profile.get("has_data"):
+        return redirect(url_for("reports"))
+
+    report = {
+        "test_name": "Unified Cross-Test Screening Profile",
+        "kind": "unified",
+        "diagnosis": profile["consensus_title"],
+        "profile": profile,
+        "display_readiness": profile.get("latest_readiness"),
+        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    return _generate_pdf_report(
+        report,
+        "Unified_Color_Vision_Screening_Report.pdf",
+        owner_user_id=user_id,
+    )
 
 
 # PDF generation
@@ -2971,7 +3383,44 @@ def _generate_pdf_report(report: dict, filename: str, owner_user_id: int | None 
         )
     )
     story.append(diag_box)
-    story.append(Spacer(1, 10))
+    story.append(Spacer(1, 8))
+
+    dr = report.get("display_readiness")
+    if isinstance(dr, dict):
+        dr_status = _escape_pdf_text(dr.get("status", "Unverified"))
+        dr_detail = (
+            f"Contrast steps: {'Confirmed' if dr.get('contrast_ok') else 'Not confirmed'}  |  "
+            f"Warm filters off: {'Yes' if dr.get('filters_off') else 'No'}  |  "
+            f"Lighting OK: {'Yes' if dr.get('lighting_ok') else 'No'}"
+            if dr.get("checked")
+            else "Pre-test viewing check was skipped; uncalibrated displays may shift results."
+        )
+        dr_table = Table(
+            [
+                [
+                    Paragraph(f"<b>Display Readiness:</b> {dr_status}", advisory_style),
+                    Paragraph(_escape_pdf_text(dr_detail), advisory_style),
+                ]
+            ],
+            colWidths=[2.35 * inch, 4.65 * inch],
+        )
+        dr_table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, -1), SLATE_TINT),
+                    ("BOX", (0, 0), (-1, -1), 0.5, BORDER),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                ]
+            )
+        )
+        story.append(dr_table)
+        story.append(Spacer(1, 10))
+    else:
+        story.append(Spacer(1, 4))
 
     def _style_data_table(tbl, center_from_col=1, font_size=9.5, extra=None):
         cmds = [
@@ -3161,6 +3610,47 @@ def _generate_pdf_report(report: dict, filename: str, owner_user_id: int | None 
             )
             _style_data_table(a_table, center_from_col=2, font_size=9.5, extra=row_styles)
             story.append(a_table)
+
+    elif kind == "unified":
+        prof = report.get("profile", {})
+        story.append(Paragraph("CROSS-TEST SYNTHESIS &amp; AGREEMENT", heading_style))
+        synth_rows = [
+            ["Agreement Level", str(prof.get("agreement_level", "-"))],
+            ["Modalities Completed", f"{prof.get('completed_count', 0)} / 3"],
+            ["Valid Modalities", f"{prof.get('valid_count', 0)} / {prof.get('completed_count', 0)}"],
+            ["Clinical Interpretation", Paragraph(_escape_pdf_text(prof.get("clinical_explanation", "")), advisory_style)],
+        ]
+        if prof.get("missing_tests"):
+            synth_rows.append(["Remaining Modalities", ", ".join(prof["missing_tests"])])
+        synth_table = Table(synth_rows, colWidths=[2.0 * inch, 5.0 * inch])
+        _style_data_table(synth_table, center_from_col=None, font_size=9.5)
+        story.append(synth_table)
+        story.append(Spacer(1, 12))
+
+        mods = prof.get("modalities", {})
+        if mods:
+            story.append(Paragraph("MODALITY BREAKDOWN (LATEST PER TEST)", heading_style))
+            m_data = [["Test Modality", "Score", "Axis / Finding", "Display Check", "Screened On"]]
+            for key in ("ishihara", "d15", "mosaic"):
+                m = mods.get(key)
+                if not m:
+                    continue
+                m_rd = m.get("readiness") or {}
+                m_data.append(
+                    [
+                        str(m.get("label", key.title())),
+                        f"{m.get('score', '-')} / {m.get('total', '-')}",
+                        Paragraph(_escape_pdf_text(m.get("diagnosis", "-")), advisory_style),
+                        str(m_rd.get("status", "Unverified")).split(" ")[0],
+                        str(m.get("timestamp", "-")).split(" ")[0],
+                    ]
+                )
+            m_table = Table(
+                m_data,
+                colWidths=[1.3 * inch, 0.85 * inch, 2.7 * inch, 1.05 * inch, 1.1 * inch],
+            )
+            _style_data_table(m_table, center_from_col=1, font_size=9.0)
+            story.append(m_table)
 
     story.append(Spacer(1, 16))
     advisory_table = Table(

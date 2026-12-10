@@ -44,8 +44,44 @@
     const simulated = document.getElementById("simulatedImage");
     const visionType = document.getElementById("visionType");
     const simErr = document.getElementById("simUploadError");
+    const sevBar = document.getElementById("simSeverityBar");
+    const sevRange = document.getElementById("simSeverityRange");
+    const sevLabel = document.getElementById("simSeverityLabel");
+    const applyProfileBtn = document.getElementById("applyMyProfileBtn");
+    const presetEl = document.getElementById("sim-preset-data");
+
+    let simPreset = null;
+    if (presetEl) {
+      try {
+        simPreset = JSON.parse(presetEl.textContent || "null");
+      } catch (e) {
+        simPreset = null;
+      }
+    }
 
     if (!upload || !original || !simulated) return;
+
+    function getSeverityAlpha() {
+      if (!sevRange) return 1.0;
+      const pct = Math.max(0, Math.min(100, parseInt(sevRange.value || "100", 10)));
+      return pct / 100;
+    }
+
+    function syncSeverityUI() {
+      const type = visionType ? visionType.value : "normal";
+      if (sevBar) {
+        sevBar.classList.toggle("is-visible", type !== "normal");
+      }
+      if (sevRange && sevLabel) {
+        const pct = Math.max(0, Math.min(100, parseInt(sevRange.value || "100", 10)));
+        let tier = "Dichromacy";
+        if (pct === 0) tier = "Normal";
+        else if (pct < 50) tier = "Mild Anomalous";
+        else if (pct < 90) tier = "Moderate Anomalous";
+        else if (pct < 100) tier = "Severe Anomalous";
+        sevLabel.textContent = "Severity: " + pct + "% (" + tier + ")";
+      }
+    }
 
     let currentOrigUrl = null;
     let currentSimUrl = null;
@@ -75,11 +111,13 @@
     }
 
     function applySimulation() {
+      syncSeverityUI();
       if (!currentOrigUrl) return;
       const type = visionType ? visionType.value : "normal";
+      const alpha = getSeverityAlpha();
       simulated.style.filter = "none";
 
-      if (type === "normal" || !CVD_MATRICES[type]) {
+      if (type === "normal" || !CVD_MATRICES[type] || alpha <= 0) {
         revokeSimUrl();
         simulated.src = currentOrigUrl;
         return;
@@ -103,10 +141,12 @@
       const outData = outCtx.createImageData(w, h);
       const dst = outData.data;
 
-      const m = CVD_MATRICES[type];
-      const m0 = m[0], m1 = m[1], m2 = m[2];
-      const m3 = m[3], m4 = m[4], m5 = m[5];
-      const m6 = m[6], m7 = m[7], m8 = m[8];
+      // Interpolate linearly between Identity and Machado (2009) dichromacy matrix
+      const base = CVD_MATRICES[type];
+      const oneMinus = 1 - alpha;
+      const m0 = oneMinus + alpha * base[0], m1 = alpha * base[1],            m2 = alpha * base[2];
+      const m3 = alpha * base[3],            m4 = oneMinus + alpha * base[4], m5 = alpha * base[5];
+      const m6 = alpha * base[6],            m7 = alpha * base[7],            m8 = oneMinus + alpha * base[8];
 
       for (let i = 0, len = src.length; i < len; i += 4) {
         const lr = SRGB_TO_LIN[src[i]];
@@ -212,5 +252,21 @@
     if (visionType) {
       visionType.addEventListener("change", applySimulation);
     }
+
+    if (sevRange) {
+      sevRange.addEventListener("input", applySimulation);
+    }
+
+    if (applyProfileBtn && simPreset) {
+      applyProfileBtn.addEventListener("click", function () {
+        if (simPreset.axis) setVisionSelection(simPreset.axis);
+        if (sevRange && typeof simPreset.severity === "number") {
+          sevRange.value = String(simPreset.severity);
+        }
+        applySimulation();
+      });
+    }
+
+    syncSeverityUI();
   });
 })();

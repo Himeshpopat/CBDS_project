@@ -777,3 +777,171 @@ def test_send_otp_uses_brevo_https_api(monkeypatch):
     assert "654321" in body["htmlContent"]
     assert headers["api-key"] == "xkeysib-test-api-key"
     assert calls["closed"] is True
+
+
+def test_display_readiness_parsing_and_persistence(client):
+    # Optimal user-verified check
+    opt = app_module._parse_display_readiness(
+        json.dumps(
+            {
+                "checked": True,
+                "contrast_ok": True,
+                "filters_off": True,
+                "lighting_ok": True,
+                "bw_mode": False,
+                "gamut": "p3",
+            }
+        )
+    )
+    assert opt["status"] == "Optimal (User-Verified)"
+    assert opt["tone"] == "good"
+
+    # Suboptimal when B/W mode active or warm filter not confirmed
+    sub = app_module._parse_display_readiness(
+        json.dumps(
+            {
+                "checked": True,
+                "contrast_ok": True,
+                "filters_off": False,
+                "lighting_ok": True,
+                "bw_mode": False,
+            }
+        )
+    )
+    assert sub["status"] == "Suboptimal (Conditions Flagged)"
+    assert sub["tone"] == "warn"
+
+    # Malformed / oversized falls back safely to Unverified
+    assert app_module._parse_display_readiness("{bad-json")["status"] == "Unverified"
+    assert app_module._parse_display_readiness("x" * 2048)["status"] == "Unverified"
+
+    # Submitted D-15 carries verified readiness onto /result
+    d_csrf = _extract_csrf(client.get("/d15").data)
+    res = client.post(
+        "/submit-d15",
+        data={
+            "csrf_token": d_csrf,
+            "disc_order": json.dumps(list(range(16))),
+            "displayReadinessJson": json.dumps(
+                {
+                    "checked": True,
+                    "contrast_ok": True,
+                    "filters_off": True,
+                    "lighting_ok": True,
+                    "bw_mode": False,
+                    "gamut": "srgb",
+                }
+            ),
+        },
+        follow_redirects=True,
+    )
+    assert res.status_code == 200
+    assert b"Optimal (User-Verified)" in res.data
+
+
+def test_unified_profile_synthesis_edge_cases():
+    # 1. Incomplete (1/3) + Inconclusive Mosaic excluded
+    prof_inc = app_module.build_unified_profile(
+        [
+            {
+                "id": 2,
+                "test_type": "mosaic",
+                "score": 12,
+                "total_questions": 108,
+                "diagnosis": "Test Inconclusive (Control Plate Accuracy Below Threshold)",
+                "timestamp": "2026-12-10 10:00:00",
+                "report_data": json.dumps({"summary": {}}),
+            }
+        ]
+    )
+    assert prof_inc["agreement_level"] == "Inconclusive"
+    assert len(prof_inc["inconclusive_notes"]) == 1
+    assert prof_inc["simulator_preset"]["is_estimated"] is False
+
+    # 2. Clinical Split: Ishihara Protan + D-15 Normal -> Mild Protan Screening Signal
+    prof_split = app_module.build_unified_profile(
+        [
+            {
+                "id": 10,
+                "test_type": "ishihara",
+                "score": 7,
+                "total_questions": 10,
+                "diagnosis": "Mild Protanomaly (Weak Red Sensitivity)",
+                "timestamp": "2026-12-10 10:05:00",
+                "report_data": json.dumps({"summary": {}}),
+            },
+            {
+                "id": 11,
+                "test_type": "d15",
+                "score": 100,
+                "total_questions": 100,
+                "diagnosis": "Normal Color Vision",
+                "timestamp": "2026-12-10 10:10:00",
+                "report_data": json.dumps({"summary": {"confusion_axis": None}}),
+            },
+        ]
+    )
+    assert "Expected Clinical Split" in prof_split["agreement_level"]
+    assert prof_split["simulator_preset"]["axis"] == "protanopia"
+    assert prof_split["simulator_preset"]["severity"] == 45
+    assert prof_split["simulator_preset"]["is_estimated"] is True
+
+    # 3. Conflicting axes: Protan + Tritan
+    prof_conf = app_module.build_unified_profile(
+        [
+            {
+                "id": 20,
+                "test_type": "ishihara",
+                "score": 4,
+                "total_questions": 10,
+                "diagnosis": "Protanopia (Severe Red-Green Deficiency — Red Blind)",
+                "timestamp": "2026-12-10 10:05:00",
+                "report_data": json.dumps({"summary": {}}),
+            },
+            {
+                "id": 21,
+                "test_type": "d15",
+                "score": 60,
+                "total_questions": 100,
+                "diagnosis": "Tritanopia (Severe Blue-Yellow Deficiency — Blue Blind)",
+                "timestamp": "2026-12-10 10:10:00",
+                "report_data": json.dumps({"summary": {"confusion_axis": "Tritan"}}),
+            },
+        ]
+    )
+    assert prof_conf["agreement_level"] == "Conflicting Axes"
+
+
+def test_unified_report_pdf_and_personalized_simulator(client):
+    # Unauthenticated download redirects to login cleanly
+    anon_dl = client.get("/download-unified-report")
+    assert anon_dl.status_code == 302
+    assert "/login" in anon_dl.location
+
+    _register_and_login(client, "unified_u", "unified@example.com", "MySecurePass10!")
+
+    # Submit Ishihara (with Protan answers) & D-15 (Protan crossing)
+    t_csrf = _extract_csrf(client.get("/test").data)
+    answers = []
+    for p in app_module.ISHIHARA_PLATES[:10]:
+        ans = p.get("protan_answer") or "0"
+        answers.append({"plateId": p["id"], "userAnswer": ans})
+    client.post(
+        "/ishihara-submit",
+        data={"csrf_token": t_csrf, "answersJson": json.dumps(answers)},
+        follow_redirects=True,
+    )
+
+    ur = client.get("/unified-report")
+    assert ur.status_code == 200
+    assert b"Unified Screening Report" in ur.data
+
+    pdf = client.get("/download-unified-report")
+    assert pdf.status_code == 200
+    assert pdf.data.startswith(b"%PDF-")
+
+    sim = client.get("/simulation")
+    assert sim.status_code == 200
+    assert b"simSeverityRange" in sim.data
+    assert b"sim-preset-data" in sim.data
+    assert b"Apply My Profile" in sim.data

@@ -153,6 +153,22 @@
         </div>
     </div>
 
+    {% if unified_profile and unified_profile.has_data %}
+    <div class="glass-panel" style="padding: 22px 26px; margin: 0 auto 26px; text-align: left;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:14px;">
+            <div style="flex:1; min-width: 240px;">
+                <span class="eyebrow" style="margin-bottom: 8px;">Unified Cross-Test Profile &middot; {{ unified_profile.completed_count }}/3 Modalities</span>
+                <h2 style="margin: 4px 0 8px; font-size: 19px; color: #ffc83c;">{{ unified_profile.consensus_title }}</h2>
+                <p style="margin: 0; font-size: 13.5px; line-height: 1.5; color: rgba(255,255,255,0.84);">{{ unified_profile.clinical_explanation }}</p>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                <button type="button" data-href="{{ url_for('unified_report') }}" style="padding: 9px 16px; font-size: 13.5px;">View Unified Report</button>
+                <button type="button" data-href="{{ url_for('download_unified_report') }}" style="padding: 9px 16px; font-size: 13.5px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.28); box-shadow:none;">Download Unified PDF</button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
     <div class="glass-panel reports-table-container">
         <h3>Test History</h3>
         {% if tests %}

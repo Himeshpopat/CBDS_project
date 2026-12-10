@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+
+{% block title %}Unified Screening Report - Color Vision Deficiency Detector{% endblock %}
+{% block meta_description %}Cross-test synthesis combining Ishihara, Farnsworth D-15, and Mosaic screening results into one clinician-ready overview.{% endblock %}
+
+{% block head_extra %}
+<style>
+    .ur-shell { max-width: 980px; margin: 0 auto; }
+    .ur-banner { padding: 28px 30px; margin-bottom: 22px; text-align: left; }
+    .ur-banner-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
+    .ur-badge { display: inline-block; padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; background: rgba(79, 172, 254, 0.18); color: #7dd3fc; border: 1px solid rgba(79, 172, 254, 0.35); }
+    .ur-consensus { font-size: clamp(1.15rem, 2.2vw, 1.45rem); font-weight: 700; color: #ffc83c; margin: 6px 0 10px; line-height: 1.35; }
+    .ur-explain { margin: 0 0 14px; font-size: 14.5px; line-height: 1.6; color: rgba(255, 255, 255, 0.88); }
+    .ur-meta-row { display: flex; gap: 12px 24px; flex-wrap: wrap; font-size: 13px; color: rgba(255, 255, 255, 0.72); padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+
+    .ur-alert { padding: 14px 18px; border-radius: 14px; margin-bottom: 20px; text-align: left; font-size: 13.5px; line-height: 1.5; background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.35); color: #fde68a; }
+    .ur-mods-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-bottom: 24px; }
+    .ur-mod-card { padding: 22px 20px; border-radius: 18px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
+    .ur-mod-card h3 { margin: 0; font-size: 15px; color: #ffc83c; text-transform: uppercase; letter-spacing: 0.6px; }
+    .ur-mod-score { font-size: 1.55em; font-weight: 800; color: #fff; margin: 2px 0; }
+    .ur-mod-diag { font-size: 13.5px; color: rgba(255, 255, 255, 0.86); line-height: 1.45; margin: 0; }
+    .ur-mod-foot { font-size: 12px; color: rgba(255, 255, 255, 0.6); padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+
+    .ur-actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+    .btn-outline-ur { background: transparent; border: 2px solid rgba(255, 255, 255, 0.35); color: #fff; }
+    .btn-outline-ur:hover { background: rgba(255, 255, 255, 0.1); box-shadow: none; }
+
+    @media (max-width: 820px) {
+        .ur-mods-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+        .ur-banner { padding: 20px 16px; }
+        .ur-actions { flex-direction: column; }
+        .ur-actions button { width: 100%; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <span class="eyebrow">Cross-Test Clinical Synthesis</span>
+    <h1 style="margin-bottom: 14px;">Unified Screening Report</h1>
+    <p class="disclaimer" style="margin: 0 auto 24px;">Combines your latest Ishihara, Farnsworth D-15, and Mosaic screening outputs. Screening results are not a clinical diagnosis.</p>
+
+    <div class="ur-shell">
+        <div class="glass-panel ur-banner">
+            <div class="ur-banner-top">
+                <span class="ur-badge">Agreement: {{ profile.agreement_level }}</span>
+                <span class="ur-badge">{{ profile.completed_count }} / 3 Modalities Completed</span>
+            </div>
+            <div class="ur-consensus">{{ profile.consensus_title }}</div>
+            <p class="ur-explain">{{ profile.clinical_explanation }}</p>
+            <div class="ur-meta-row">
+                <span><strong>Valid Modalities:</strong> {{ profile.valid_count }} of {{ profile.completed_count }}</span>
+                <span><strong>Latest Display Check:</strong> {{ profile.latest_readiness.status }}</span>
+                {% if profile.simulator_preset.is_estimated %}
+                <span><strong>Estimated Simulator Preset:</strong> {{ profile.simulator_preset.label }}</span>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if profile.inconclusive_notes %}
+        <div class="ur-alert">
+            <strong>Inconclusive Submission Flagged:</strong> {{ profile.inconclusive_notes | join('; ') }}. Inconclusive rounds are excluded from axis synthesis.
+        </div>
+        {% endif %}
+
+        {% if profile.missing_tests %}
+        <div class="ur-alert" style="background: rgba(79, 172, 254, 0.1); border-color: rgba(79, 172, 254, 0.3); color: #bae6fd;">
+            <strong>Incomplete Battery:</strong> For stronger cross-validation across both red-green and blue-yellow pathways, consider completing: <strong>{{ profile.missing_tests | join(', ') }}</strong>.
+        </div>
+        {% endif %}
+
+        <div class="ur-mods-grid">
+            {% for item in [('ishihara', 'Ishihara Plate Test', 'test'), ('d15', 'Farnsworth D-15', 'd15'), ('mosaic', 'Mosaic Color Test', 'mosaic')] %}
+            {% set key = item[0] %}
+            {% set title = item[1] %}
+            {% set route_ep = item[2] %}
+            {% set m = profile.modalities.get(key) %}
+            <div class="glass-panel ur-mod-card">
+                <div>
+                    <h3>{{ title }}</h3>
+                    {% if m %}
+                    <div class="ur-mod-score">{{ m.score }} / {{ m.total }}</div>
+                    <p class="ur-mod-diag">{{ m.diagnosis }}</p>
+                    {% else %}
+                    <div class="ur-mod-score" style="color: rgba(255,255,255,0.45); font-size: 1.2em;">Not Taken Yet</div>
+                    <p class="ur-mod-diag" style="opacity: 0.75;">Complete this test to include it in your cross-test profile.</p>
+                    {% endif %}
+                </div>
+                <div class="ur-mod-foot">
+                    {% if m %}
+                    <div>Axis: <strong>{{ m.axis }}</strong> &nbsp;|&nbsp; Display: <strong>{{ m.readiness.status }}</strong></div>
+                    <div style="margin-top: 4px;">Screened: {{ m.timestamp }}</div>
+                    {% else %}
+                    <button type="button" class="btn-outline-ur" data-href="{{ url_for(route_ep) }}" style="width: 100%; padding: 8px 12px; font-size: 13px;">Take {{ title }}</button>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="ur-actions">
+            {% if profile.has_data %}
+            <button type="button" data-href="{{ url_for('download_unified_report') }}">Download Unified Clinical PDF</button>
+            <button type="button" class="btn-outline-ur" data-href="{{ url_for('simulation') }}">Preview in Personalized Simulator</button>
+            {% endif %}
+            <button type="button" class="btn-outline-ur" data-href="{{ url_for('reports') }}">Back to My Reports</button>
+        </div>
+    </div>
+</section>
+{% endblock %}

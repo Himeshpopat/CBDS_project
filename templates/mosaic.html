@@ -144,6 +144,7 @@
 <section class="hero ishihara-page test-hero">
     <span class="eyebrow" id="questionCount">Round 1 of {{ total_questions }}</span>
     <h1 class="test-heading-gap">Mosaic Test</h1>
+    {% include "_display_readiness.html" %}
 
     <div class="mosaic-console">
         <div class="mosaic-board-wrap">
@@ -167,6 +168,7 @@
     <form id="mosaicForm" action="{{ url_for('submit_mosaic') }}" method="post" style="display:none;">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" id="mosaicAnswersField" name="mosaicAnswersJson" value="[]">
+        <input type="hidden" name="displayReadinessJson" value="">
     </form>
 </section>
 {% endblock %}
