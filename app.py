@@ -293,6 +293,9 @@ def _verify_active_session():
         session.clear()
 
 
+_STATIC_MTIME_CACHE: dict[str, int] = {}
+
+
 @app.context_processor
 def _inject_static_version():
     """Append file mtime as ?v= on static URLs so browsers never serve stale JS/CSS."""
@@ -300,9 +303,14 @@ def _inject_static_version():
         if endpoint == "static":
             filename = values.get("filename")
             if filename:
-                file_path = os.path.join(app.static_folder or "static", filename)
-                if os.path.exists(file_path):
-                    values["v"] = int(os.path.getmtime(file_path))
+                cached = None if app.debug else _STATIC_MTIME_CACHE.get(filename)
+                if cached is None:
+                    file_path = os.path.join(app.static_folder or "static", filename)
+                    if os.path.exists(file_path):
+                        cached = int(os.path.getmtime(file_path))
+                        _STATIC_MTIME_CACHE[filename] = cached
+                if cached is not None:
+                    values["v"] = cached
         return url_for(endpoint, **values)
 
     return {"url_for": versioned_url_for}
@@ -313,7 +321,7 @@ def _set_security_headers(response):
     """Apply strict security headers on every response."""
     csp = (
         "default-src 'self'; "
-        "script-src 'self' https://cdn.jsdelivr.net; "
+        "script-src 'self'; "
         "style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data: blob:; "
         "font-src 'self'; "
@@ -334,7 +342,9 @@ def _set_security_headers(response):
         response.headers["Strict-Transport-Security"] = (
             "max-age=31536000; includeSubDomains"
         )
-    if any(request.path.startswith(p) for p in _SENSITIVE_PATH_PREFIXES):
+    if request.path.startswith("/static/") and request.args.get("v"):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif any(request.path.startswith(p) for p in _SENSITIVE_PATH_PREFIXES):
         response.headers["Cache-Control"] = (
             "no-store, no-cache, must-revalidate, private"
         )
@@ -365,6 +375,97 @@ def _handle_payload_too_large(exc):
     if _is_json_request():
         return jsonify(ok=False, error="Request payload is too large."), 413
     return "Request payload is too large.", 413
+
+
+@app.errorhandler(404)
+def _handle_not_found(exc):
+    if _is_json_request():
+        return jsonify(ok=False, error="Resource not found."), 404
+    return (
+        render_template(
+            "error.html",
+            status_code=404,
+            error_title="Page Not Found",
+            error_message="The page you requested could not be found or may have moved.",
+        ),
+        404,
+    )
+
+
+@app.errorhandler(500)
+def _handle_server_error(exc):
+    logger.exception("Unhandled server error on %s", request.path)
+    if _is_json_request():
+        return jsonify(ok=False, error="Internal server error."), 500
+    return (
+        render_template(
+            "error.html",
+            status_code=500,
+            error_title="Something Went Wrong",
+            error_message="An unexpected server error occurred. Please try again in a moment.",
+        ),
+        500,
+    )
+
+
+@app.route("/healthz")
+def healthz():
+    """Lightweight readiness probe verifying SQLite connectivity."""
+    try:
+        with get_db() as conn:
+            conn.execute("SELECT 1").fetchone()
+        return jsonify(status="ok"), 200
+    except sqlite3.Error:
+        return jsonify(status="error"), 503
+
+
+@app.route("/favicon.ico")
+def favicon():
+    """Serve a lightweight vector icon so browsers never log 404 for favicon.ico."""
+    svg = (
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>"
+        "<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>"
+        "<stop offset='0%' stop-color='#ff512f'/><stop offset='50%' stop-color='#ffc83c'/>"
+        "<stop offset='100%' stop-color='#4facfe'/></linearGradient></defs>"
+        "<rect width='64' height='64' rx='16' fill='#162a38'/>"
+        "<circle cx='32' cy='32' r='18' fill='url(#g)'/>"
+        "<circle cx='32' cy='32' r='7' fill='#162a38'/></svg>"
+    )
+    return app.response_class(
+        svg,
+        mimetype="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=604800"},
+    )
+
+
+@app.route("/robots.txt")
+def robots_txt():
+    """Provide crawl directives for search engines."""
+    lines = [
+        "User-agent: *",
+        "Allow: /",
+        "Disallow: /reports",
+        "Disallow: /result",
+        "Disallow: /download-report",
+        "Disallow: /download-ishihara-report",
+        "Disallow: /download-mosaic-report",
+        f"Sitemap: {request.url_root.rstrip('/')}/sitemap.xml",
+    ]
+    return app.response_class("\n".join(lines) + "\n", mimetype="text/plain")
+
+
+@app.route("/sitemap.xml")
+def sitemap_xml():
+    """Serve XML sitemap for public screening and info routes."""
+    base = request.url_root.rstrip("/")
+    public_paths = ["/", "/dashboard", "/test", "/d15", "/mosaic", "/simulation", "/about"]
+    urls = "".join(f"<url><loc>{base}{p}</loc></url>" for p in public_paths)
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        f"{urls}</urlset>"
+    )
+    return app.response_class(xml, mimetype="application/xml")
 
 
 # ---------------------------------------------------------------------------

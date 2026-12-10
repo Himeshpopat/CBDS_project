@@ -1,306 +1,211 @@
-<!DOCTYPE html>
-<html>
+{% extends "base.html" %}
 
-<head>
-    <title>About Color Vision Deficiency - Color Vision Deficiency Detector</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+{% block title %}About Color Vision Deficiency - Color Vision Deficiency Detector{% endblock %}
+{% block meta_description %}Learn about Protanopia, Deuteranopia, and Tritanopia, clinical color vision screening methods, and aggregated global screening statistics.{% endblock %}
 
-    <style>
-        .about-hero {
-            width: min(94%, 1120px);
-            margin: 36px auto 40px;
-        }
+{% block head_extra %}
+<style>
+    .about-hero {
+        width: min(94%, 1120px);
+        margin: 36px auto 40px;
+    }
 
-        .about-cards-grid {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 20px;
-            text-align: left;
-            margin-bottom: 30px;
-        }
+    .about-cards-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+        text-align: left;
+        margin-bottom: 30px;
+    }
 
-        .about-card {
-            padding: 26px 28px;
-            border-radius: 20px;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
-        }
+    .about-card {
+        padding: 26px 28px;
+        border-radius: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        transition: transform 0.2s ease, border-color 0.2s ease;
+    }
 
-        .about-card:hover {
-            transform: translateY(-3px);
-            border-color: rgba(79, 172, 254, 0.45);
-            box-shadow: 0 18px 38px rgba(0, 0, 0, 0.45);
-        }
+    .about-card:hover {
+        transform: translateY(-3px);
+        border-color: rgba(79, 172, 254, 0.45);
+    }
 
-        .about-card-head {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
+    .about-card-head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
 
-        .about-card-icon {
-            width: 38px;
-            height: 38px;
-            border-radius: 11px;
-            background: linear-gradient(135deg, rgba(255, 81, 47, 0.2), rgba(221, 36, 118, 0.2));
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 19px;
-            flex-shrink: 0;
-        }
+    .about-card-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
+        background: linear-gradient(135deg, rgba(255, 81, 47, 0.2), rgba(221, 36, 118, 0.2));
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 19px;
+        flex-shrink: 0;
+    }
 
-        .about-card h2 {
-            margin: 0;
-            font-size: 18px;
-            color: #ffc83c;
-            letter-spacing: 0.3px;
-        }
+    .about-card h2 { margin: 0; font-size: 18px; color: #ffc83c; letter-spacing: 0.3px; }
+    .about-card p { font-size: 14.5px; line-height: 1.65; opacity: 0.9; margin: 0; }
 
-        .about-card p {
-            font-size: 14.5px;
-            line-height: 1.65;
-            opacity: 0.9;
-            margin: 0;
-        }
+    .about-types-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 14.5px;
+        line-height: 1.5;
+        color: rgba(255, 255, 255, 0.88);
+    }
 
-        .about-types-list {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            font-size: 14.5px;
-            line-height: 1.5;
-            color: rgba(255, 255, 255, 0.88);
-        }
+    .global-stats-card { padding: 28px 32px; text-align: left; }
 
-        .global-stats-card {
-            padding: 28px 32px;
-            text-align: left;
-        }
+    .global-stats-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px 18px;
+        margin-bottom: 22px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    }
 
-        .global-stats-header {
-            display: flex;
-            align-items: baseline;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 8px 18px;
-            margin-bottom: 22px;
-            padding-bottom: 14px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-        }
+    .global-stats-header h2 { margin: 0; font-size: 20px; color: #ffc83c; }
+    .global-stats-sub { font-size: 14.5px; margin: 0; color: rgba(255, 255, 255, 0.82); }
 
-        .global-stats-header h2 {
-            margin: 0;
-            font-size: 20px;
-            color: #ffc83c;
-        }
+    .global-stats-body {
+        display: grid;
+        grid-template-columns: 240px 1fr;
+        gap: 28px;
+        align-items: center;
+    }
 
-        .global-stats-sub {
-            font-size: 14.5px;
-            margin: 0;
-            color: rgba(255, 255, 255, 0.82);
-        }
+    .global-chart-wrap {
+        position: relative;
+        height: 230px;
+        width: 100%;
+        margin: 0 auto;
+    }
 
-        .global-stats-body {
-            display: grid;
-            grid-template-columns: 240px 1fr;
-            gap: 28px;
-            align-items: center;
-        }
+    .global-stats-legend {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px 14px;
+        text-align: left;
+        width: 100%;
+    }
 
-        .global-chart-wrap {
-            position: relative;
-            height: 230px;
-            width: 100%;
-            margin: 0 auto;
-        }
+    .legend-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        width: 100%;
+        min-height: 42px;
+        overflow: visible;
+        padding: 9px 13px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.045);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1.38;
+        color: rgba(255, 255, 255, 0.92);
+        text-align: left;
+        cursor: pointer;
+        transition: background-color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+    }
 
-        .global-stats-legend {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 10px 14px;
-            text-align: left;
-            width: 100%;
-        }
+    .legend-item::before { display: none; }
+    .legend-item:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(79, 172, 254, 0.45); transform: none; box-shadow: none; }
+    .legend-item.is-hidden { opacity: 0.42; text-decoration: line-through; }
+    .legend-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .legend-dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
+    .legend-count { font-weight: 700; color: #ffc83c; white-space: nowrap; flex-shrink: 0; font-variant-numeric: tabular-nums; }
 
-        .legend-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            width: 100%;
-            min-height: 42px;
-            overflow: visible;
-            padding: 9px 13px;
-            border-radius: 12px;
-            background: rgba(255, 255, 255, 0.045);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            font-size: 13px;
-            font-weight: 500;
-            line-height: 1.38;
-            color: rgba(255, 255, 255, 0.92);
-            text-align: left;
-            cursor: pointer;
-            transition: background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
-        }
+    @media(max-width: 900px) {
+        .global-stats-body { grid-template-columns: 1fr; }
+    }
 
-        .legend-item::before {
-            display: none;
-        }
+    @media(max-width: 680px) {
+        .about-cards-grid,
+        .global-stats-legend { grid-template-columns: 1fr; }
+        .global-stats-card { padding: 22px 18px; }
+    }
+</style>
+{% endblock %}
 
-        .legend-item:hover {
-            background: rgba(255, 255, 255, 0.1);
-            border-color: rgba(79, 172, 254, 0.45);
-            transform: none;
-            box-shadow: none;
-        }
+{% block content %}
+<section class="hero about-hero">
+    <h1>About Color Vision Deficiency</h1>
+    <p class="page-subtitle" style="margin: 18px auto 36px;">Understanding cone-cell color perception, clinical screening methods, and aggregated community results.</p>
 
-        .legend-item.is-hidden {
-            opacity: 0.42;
-            text-decoration: line-through;
-        }
-
-        .legend-left {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            min-width: 0;
-        }
-
-        .legend-dot {
-            width: 11px;
-            height: 11px;
-            border-radius: 50%;
-            flex-shrink: 0;
-        }
-
-        .legend-count {
-            font-weight: 700;
-            color: #ffc83c;
-            white-space: nowrap;
-            flex-shrink: 0;
-            font-variant-numeric: tabular-nums;
-        }
-
-        @media(max-width: 900px) {
-            .global-stats-body {
-                grid-template-columns: 1fr;
-            }
-        }
-
-        @media(max-width: 680px) {
-            .about-cards-grid,
-            .global-stats-legend {
-                grid-template-columns: 1fr;
-            }
-        }
-    </style>
-</head>
-
-<body>
-
-    <nav class="main-nav">
-        <a href="{{ url_for('index') }}" class="logo">Color Vision Deficiency Detector</a>
-
-        <div class="nav-links">
-            <a href="{{ url_for('dashboard') }}">Dashboard</a>
-            <a href="{{ url_for('test') }}">Ishihara</a>
-            <a href="{{ url_for('d15') }}">D-15</a>
-            <a href="{{ url_for('mosaic') }}">Mosaic</a>
-            {% if session.get('user_id') %}
-            <a href="{{ url_for('reports') }}">Reports</a>
-            {% endif %}
-            <a href="{{ url_for('simulation') }}">Simulation</a>
-            <a href="{{ url_for('about') }}">About</a>
-            <button type="button" class="mode-btn">Dark Mode</button>
-            {% if session.get('user_id') %}
-            <form method="POST" action="{{ url_for('logout') }}" class="nav-logout-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="nav-logout-btn">Logout</button>
-            </form>
-            {% else %}
-            <a href="{{ url_for('login') }}">Login / Sign Up</a>
-            {% endif %}
+    <div class="about-cards-grid">
+        <div class="glass-panel about-card">
+            <div class="about-card-head">
+                <div class="about-card-icon">👁️</div>
+                <h2>What Is Color Vision Deficiency?</h2>
+            </div>
+            <p>
+                Color Vision Deficiency (color blindness) occurs when cone cells in the retina have reduced sensitivity to specific wavelengths of light, most commonly affecting red-green perception.
+            </p>
         </div>
-    </nav>
 
-    <section class="hero about-hero">
-        <h1>About Color Vision Deficiency</h1>
-        <p class="page-subtitle" style="margin: 18px auto 36px;">Understanding cone-cell color perception, clinical screening methods, and aggregated community results.</p>
-
-        <div class="about-cards-grid">
-            <div class="glass-panel about-card">
-                <div class="about-card-head">
-                    <div class="about-card-icon">👁️</div>
-                    <h2>What is Color Vision Deficiency?</h2>
-                </div>
-                <p>
-                    Color Vision Deficiency (color blindness) occurs when cone cells in the retina have reduced sensitivity to specific wavelengths of light, most commonly affecting red-green perception.
-                </p>
+        <div class="glass-panel about-card">
+            <div class="about-card-head">
+                <div class="about-card-icon">🎨</div>
+                <h2>Types of Deficiency</h2>
             </div>
-
-            <div class="glass-panel about-card">
-                <div class="about-card-head">
-                    <div class="about-card-icon">🎨</div>
-                    <h2>Types of Deficiency</h2>
-                </div>
-                <div class="about-types-list">
-                    <span><strong>Protanopia:</strong> Reduced red light sensitivity.</span>
-                    <span><strong>Deuteranopia:</strong> Reduced green light sensitivity (most common).</span>
-                    <span><strong>Tritanopia:</strong> Rare blue-yellow discrimination deficiency.</span>
-                </div>
-            </div>
-
-            <div class="glass-panel about-card">
-                <div class="about-card-head">
-                    <div class="about-card-icon">🔬</div>
-                    <h2>How It Is Screened</h2>
-                </div>
-                <p>
-                    Screening combines <strong>Ishihara</strong> pseudoisochromatic plates, <strong>Farnsworth D-15</strong> hue arrangement, and <strong>Mosaic</strong> color grouping along Protan, Deutan, and Tritan confusion axes.
-                </p>
-            </div>
-
-            <div class="glass-panel about-card">
-                <div class="about-card-head">
-                    <div class="about-card-icon">🛡️</div>
-                    <h2>Disclaimer &amp; Privacy</h2>
-                </div>
-                <p>
-                    Educational screening tool only—not a medical diagnosis. Account details and results are stored solely for your reports and can be deleted anytime from the Reports page.
-                </p>
+            <div class="about-types-list">
+                <span><strong>Protanopia:</strong> Reduced red light sensitivity.</span>
+                <span><strong>Deuteranopia:</strong> Reduced green light sensitivity (most common).</span>
+                <span><strong>Tritanopia:</strong> Rare blue-yellow discrimination deficiency.</span>
             </div>
         </div>
 
-        <div class="glass-panel global-stats-card">
-            <div class="global-stats-header">
-                <h2>Global Screening Statistics</h2>
-                <p class="global-stats-sub">Aggregated across <strong class="tabular-nums">{{ global_stats.total }}</strong> tests taken</p>
+        <div class="glass-panel about-card">
+            <div class="about-card-head">
+                <div class="about-card-icon">🔬</div>
+                <h2>How It Is Screened</h2>
             </div>
-            <div class="global-stats-body">
-                <div class="global-chart-wrap">
-                    <canvas id="globalStatsChart"></canvas>
-                </div>
-                <div id="globalStatsLegend" class="global-stats-legend" aria-label="Diagnosis breakdown"></div>
-            </div>
-            <script type="application/json" id="global-stats-data">{{ global_stats | tojson }}</script>
+            <p>
+                Screening combines <strong>Ishihara</strong> pseudoisochromatic plates, <strong>Farnsworth D-15</strong> hue arrangement, and <strong>Mosaic</strong> color grouping along Protan, Deutan, and Tritan confusion axes.
+            </p>
         </div>
-    </section>
 
-    <div class="bubbles">
-        <span></span><span></span><span></span>
-        <span></span><span></span><span></span>
+        <div class="glass-panel about-card">
+            <div class="about-card-head">
+                <div class="about-card-icon">🛡️</div>
+                <h2>Disclaimer &amp; Privacy</h2>
+            </div>
+            <p>
+                Educational screening tool only—not a medical diagnosis. Account details and results are stored solely for your reports and can be deleted anytime from the Reports page.
+            </p>
+        </div>
     </div>
 
-    <footer class="footer">
-        © 2026 Color Vision Deficiency Detector | Academic Project
-    </footer>
+    <div class="glass-panel global-stats-card">
+        <div class="global-stats-header">
+            <h2>Global Screening Statistics</h2>
+            <p class="global-stats-sub">Aggregated across <strong class="tabular-nums">{{ global_stats.total }}</strong> tests taken</p>
+        </div>
+        <div class="global-stats-body">
+            <div class="global-chart-wrap">
+                <canvas id="globalStatsChart" role="img" aria-label="Global screening diagnosis distribution doughnut chart"></canvas>
+            </div>
+            <div id="globalStatsLegend" class="global-stats-legend" aria-label="Diagnosis breakdown"></div>
+        </div>
+        <script type="application/json" id="global-stats-data">{{ global_stats | tojson }}</script>
+    </div>
+</section>
+{% endblock %}
 
-    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
-</body>
-
-</html>
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+{% endblock %}

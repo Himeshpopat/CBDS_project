@@ -337,7 +337,7 @@ def test_security_headers_present(client):
     assert resp.status_code == 200
     csp = resp.headers.get("Content-Security-Policy", "")
     assert "frame-ancestors 'none'" in csp
-    assert "script-src 'self' https://cdn.jsdelivr.net" in csp
+    assert "script-src 'self';" in csp
     assert "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
     assert resp.headers.get("X-Frame-Options") == "DENY"
     assert resp.headers.get("X-Content-Type-Options") == "nosniff"
@@ -346,6 +346,16 @@ def test_security_headers_present(client):
 
     login_resp = client.get("/login")
     assert "no-store" in login_resp.headers.get("Cache-Control", "")
+
+
+def test_infra_seo_and_error_pages(client):
+    assert client.get("/healthz").status_code == 200
+    assert client.get("/robots.txt").status_code == 200
+    assert client.get("/sitemap.xml").status_code == 200
+    assert client.get("/favicon.ico").status_code == 200
+    not_found = client.get("/nonexistent-page-check")
+    assert not_found.status_code == 404
+    assert b"Page Not Found" in not_found.data
 
 
 def test_malformed_json_returns_clean_400(client):

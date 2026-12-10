@@ -1,338 +1,240 @@
-<!DOCTYPE html>
-<html>
+{% extends "base.html" %}
 
-<head>
-    <title>My Reports - Color Vision Deficiency Detector</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-    <style>
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 20px;
-            margin: 0 0 28px;
-        }
+{% block title %}My Reports - Color Vision Deficiency Detector{% endblock %}
+{% block meta_description %}Review your personal color vision screening history, view diagnosis trends, and export hospital-grade PDF reports.{% endblock %}
 
-        .stat-card {
-            padding: 22px 18px;
-            border-radius: 18px;
-            text-align: center;
-        }
+{% block head_extra %}
+<style>
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+        margin: 0 0 28px;
+    }
 
-        .stat-card h2 {
-            margin: 0;
-            font-size: 2.05em;
-            color: #ffc83c;
-        }
+    .stat-card { padding: 22px 18px; border-radius: 18px; text-align: center; }
+    .stat-card h2 { margin: 0; font-size: 2.05em; color: #ffc83c; }
+    .stat-card p { margin: 8px 0 0; font-size: 14px; color: rgba(255, 255, 255, 0.85); }
 
-        .stat-card p {
-            margin: 8px 0 0;
-            font-size: 14px;
-            color: rgba(255, 255, 255, 0.85);
-        }
+    .reports-table-container { width: 100%; margin: 0 auto 28px; padding: 24px 28px; }
 
-        .latest-result-bar {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-wrap: wrap;
-            gap: 10px 14px;
-            padding: 14px 22px;
-            margin-bottom: 24px;
-            font-size: 15.5px;
-        }
+    .reports-table-container h3,
+    .chart-container h3 {
+        margin: 0 0 16px;
+        text-align: left;
+        font-size: 16px;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        color: #ffc83c;
+    }
 
-        .latest-diagnosis-pill {
-            padding: 5px 15px;
-            border-radius: 999px;
-            background: rgba(255, 200, 60, 0.15);
-            border: 1px solid rgba(255, 200, 60, 0.42);
-            color: #ffc83c;
-            font-weight: 700;
-            font-size: 14.5px;
-        }
+    .reports-table { width: 100%; border-collapse: collapse; }
+    .reports-table th,
+    .reports-table td {
+        padding: 13px 14px;
+        text-align: left;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        font-size: 14px;
+        vertical-align: middle;
+    }
 
-        .reports-table-container {
-            width: 100%;
-            margin: 0 auto 28px;
-            padding: 24px 28px;
-        }
+    .reports-table th {
+        background: rgba(255, 255, 255, 0.08);
+        font-weight: 600;
+        font-size: 12.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
 
-        .reports-table-container h3,
-        .chart-container h3 {
-            margin: 0 0 16px;
-            text-align: left;
-            font-size: 16px;
-            letter-spacing: 0.6px;
-            text-transform: uppercase;
-            color: #ffc83c;
-        }
+    .reports-table tr:hover { background: rgba(255, 255, 255, 0.05); }
+    .reports-table tr.clickable { cursor: pointer; }
 
-        .reports-table {
-            width: 100%;
-            border-collapse: collapse;
-        }
+    .inline-delete-box {
+        margin-top: 8px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: rgba(12, 24, 32, 0.85);
+        border: 1px solid rgba(255, 138, 128, 0.35);
+    }
 
-        .reports-table th,
-        .reports-table td {
-            padding: 13px 14px;
-            text-align: left;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-            font-size: 14px;
-            vertical-align: middle;
-        }
+    .btn-cancel-sm {
+        padding: 7px 14px;
+        font-size: 12px;
+        border-radius: 20px;
+        background: transparent;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        color: #fff;
+    }
 
-        .reports-table th {
-            background: rgba(255, 255, 255, 0.08);
-            font-weight: 600;
-            font-size: 12.5px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
+    .btn-cancel-sm:hover { background: rgba(255, 255, 255, 0.1); box-shadow: none; }
 
-        .reports-table tr:hover {
-            background: rgba(255, 255, 255, 0.05);
-        }
+    .charts-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        margin: 0 auto 28px;
+    }
 
-        .reports-table tr.clickable {
-            cursor: pointer;
-        }
+    .chart-container {
+        padding: 24px 26px;
+        border-radius: 20px;
+        height: 340px;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+    }
 
-        .inline-delete-box {
-            margin-top: 8px;
-            padding: 10px 12px;
-            border-radius: 12px;
-            background: rgba(12, 24, 32, 0.85);
-            border: 1px solid rgba(255, 138, 128, 0.35);
-        }
+    .chart-canvas-wrap { flex: 1; min-height: 220px; width: 100%; position: relative; }
+    .empty-state { text-align: center; padding: 28px 20px; }
+    .empty-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
 
-        .btn-cancel-sm {
-            padding: 7px 14px;
-            font-size: 12px;
-            border-radius: 20px;
-            background: transparent;
-            border: 1px solid rgba(255, 255, 255, 0.3);
-            color: #fff;
-        }
+    .badge {
+        display: inline-block;
+        padding: 4px 11px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+    }
+    .badge-ishihara { background: rgba(255, 152, 0, 0.2); color: #ffb74d; }
+    .badge-d15      { background: rgba(33, 150, 243, 0.2); color: #64b5f6; }
+    .badge-mosaic   { background: rgba(156, 39, 176, 0.2); color: #ce93d8; }
 
-        .btn-cancel-sm:hover {
-            background: rgba(255, 255, 255, 0.1);
-            box-shadow: none;
-        }
+    .reports-danger-zone { max-width: 100%; margin-top: 0; }
 
-        .charts-row {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 24px;
-            margin: 0 auto 28px;
-        }
+    @media (max-width: 768px) {
+        .stats-grid { grid-template-columns: 1fr 1fr; gap: 14px; }
+        .charts-row { grid-template-columns: 1fr; }
+        .reports-table-container, .chart-container { padding: 18px 16px; }
+    }
+</style>
+{% endblock %}
 
-        .chart-container {
-            padding: 24px 26px;
-            border-radius: 20px;
-            height: 340px;
-            display: flex;
-            flex-direction: column;
-            box-sizing: border-box;
-        }
+{% block content %}
+<section class="hero">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+        <div class="flash-banner flash-{{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
 
-        .chart-canvas-wrap {
-            flex: 1;
-            min-height: 220px;
-            width: 100%;
-            position: relative;
-        }
+    <h1 style="margin-bottom: 46px;">Reports &amp; Analytics</h1>
 
-        .empty-state {
-            text-align: center;
-            padding: 28px 20px;
-        }
-
-        .empty-actions {
-            display: flex;
-            gap: 12px;
-            justify-content: center;
-            flex-wrap: wrap;
-        }
-
-        .badge {
-            display: inline-block;
-            padding: 4px 11px;
-            border-radius: 20px;
-            font-size: 12px;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.4px;
-        }
-        .badge-ishihara { background: rgba(255, 152, 0, 0.2); color: #ffb74d; }
-        .badge-d15      { background: rgba(33, 150, 243, 0.2); color: #64b5f6; }
-        .badge-mosaic   { background: rgba(156, 39, 176, 0.2); color: #ce93d8; }
-
-        .reports-danger-zone {
-            max-width: 100%;
-            margin-top: 0;
-        }
-
-        @media (max-width: 768px) {
-            .stats-grid {
-                grid-template-columns: 1fr 1fr;
-            }
-            .charts-row {
-                grid-template-columns: 1fr;
-            }
-        }
-    </style>
-</head>
-
-<body>
-
-    <nav class="main-nav">
-        <a href="{{ url_for('index') }}" class="logo">Color Vision Deficiency Detector</a>
-        <div class="nav-links">
-            <a href="{{ url_for('dashboard') }}">Dashboard</a>
-            <a href="{{ url_for('test') }}">Ishihara</a>
-            <a href="{{ url_for('d15') }}">D-15</a>
-            <a href="{{ url_for('mosaic') }}">Mosaic</a>
-            {% if session.get('user_id') %}
-            <a href="{{ url_for('reports') }}">Reports</a>
-            {% endif %}
-            <a href="{{ url_for('simulation') }}">Simulation</a>
-            <a href="{{ url_for('about') }}">About</a>
-            <button type="button" class="mode-btn">Dark Mode</button>
-            {% if session.get('user_id') %}
-            <form method="POST" action="{{ url_for('logout') }}" class="nav-logout-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="nav-logout-btn">Logout</button>
-            </form>
-            {% else %}
-            <a href="{{ url_for('login') }}">Login / Sign Up</a>
-            {% endif %}
+    <div class="stats-grid">
+        <div class="glass-panel stat-card">
+            <h2>{{ total_count }}</h2>
+            <p>Total Tests Taken</p>
         </div>
-    </nav>
-
-    <section class="hero">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-          {% if messages %}
-            {% for category, message in messages %}
-            <div class="flash-banner flash-{{ category }}">{{ message }}</div>
-            {% endfor %}
-          {% endif %}
-        {% endwith %}
-
-        <h1 style="margin-bottom: 46px;">Reports &amp; Analytics</h1>
-
-        <div class="stats-grid">
-            <div class="glass-panel stat-card">
-                <h2>{{ total_count }}</h2>
-                <p>Total Tests Taken</p>
-            </div>
-            <div class="glass-panel stat-card">
-                <h2>{{ ishihara_count }}</h2>
-                <p>Ishihara Tests</p>
-            </div>
-            <div class="glass-panel stat-card">
-                <h2>{{ d15_count }}</h2>
-                <p>D-15 Tests</p>
-            </div>
-            <div class="glass-panel stat-card">
-                <h2>{{ mosaic_count }}</h2>
-                <p>Mosaic Tests</p>
-            </div>
+        <div class="glass-panel stat-card">
+            <h2>{{ ishihara_count }}</h2>
+            <p>Ishihara Tests</p>
         </div>
-
-        <div class="glass-panel reports-table-container">
-            <h3>Test History</h3>
-            {% if tests %}
-            <div class="table-scroll">
-            <table class="reports-table">
-                <thead>
-                    <tr>
-                        <th>Test</th>
-                        <th>Test Type</th>
-                        <th>Score</th>
-                        <th>Result</th>
-                        <th>Date</th>
-                        {% if session.get('user_id') %}
-                        <th>Manage</th>
-                        {% endif %}
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for t in tests %}
-                    <tr class="clickable" data-href="{{ url_for('report_detail', report_id=t.id) }}">
-                        <td>{{ loop.revindex }}</td>
-                        <td>
-                            <span class="badge badge-{{ t.test_type }}">{{ t.test_type|capitalize }}</span>
-                        </td>
-                        <td>{{ t.score }}/{{ t.total_questions }}</td>
-                        <td>{{ t.diagnosis }}</td>
-                        <td>{{ t.timestamp }}</td>
-                        {% if session.get('user_id') %}
-                        <td>
-                            <button type="button" class="btn-danger-sm toggle-delete-report" data-report-id="{{ t.id }}">Delete</button>
-                            <div class="inline-delete-box" id="del-confirm-{{ t.id }}" style="display:none;">
-                                <form method="POST" action="{{ url_for('delete_report', report_id=t.id) }}" class="inline-confirm-form">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                    <input type="password" name="password" placeholder="Confirm password" required>
-                                    <button type="submit" class="btn-danger-sm">Confirm</button>
-                                    <button type="button" class="btn-cancel-sm cancel-delete-report" data-report-id="{{ t.id }}">Cancel</button>
-                                </form>
-                            </div>
-                        </td>
-                        {% endif %}
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-            </div>
-            {% else %}
-            <div class="empty-state">
-                <p style="margin-bottom: 18px;">No reports yet. Complete an Ishihara, D-15, or Mosaic test to see your results here.</p>
-                <div class="empty-actions">
-                    <button type="button" data-href="{{ url_for('test') }}" style="padding: 10px 22px; font-size: 14px;">Take Ishihara Test</button>
-                    <button type="button" data-href="{{ url_for('d15') }}" style="padding: 10px 22px; font-size: 14px;">Take D-15 Test</button>
-                    <button type="button" data-href="{{ url_for('mosaic') }}" style="padding: 10px 22px; font-size: 14px;">Take Mosaic Test</button>
-                </div>
-            </div>
-            {% endif %}
+        <div class="glass-panel stat-card">
+            <h2>{{ d15_count }}</h2>
+            <p>D-15 Tests</p>
         </div>
-
-        <div class="charts-row">
-            <div class="glass-panel chart-container">
-                <h3>Diagnosis Distribution</h3>
-                <div class="chart-canvas-wrap">
-                    <canvas id="pieChart"></canvas>
-                </div>
-            </div>
-            <div class="glass-panel chart-container">
-                <h3>Tests Over Time</h3>
-                <div class="chart-canvas-wrap">
-                    <canvas id="barChart"></canvas>
-                </div>
-            </div>
+        <div class="glass-panel stat-card">
+            <h2>{{ mosaic_count }}</h2>
+            <p>Mosaic Tests</p>
         </div>
+    </div>
 
-        {% if session.get('user_id') %}
-        <div class="danger-zone reports-danger-zone">
-            <h3>Privacy &amp; Account Controls</h3>
-            <p class="privacy-note" style="margin-top:0; max-width:none;">
-                Your screening records belong solely to your account. Deleting your account permanently removes your profile and all associated test results.
-            </p>
-            <form method="POST" action="{{ url_for('delete_account') }}" class="inline-confirm-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="password" name="password" placeholder="Enter password to confirm" required>
-                <button type="submit" class="btn-danger-sm">Delete My Account &amp; All Results</button>
-            </form>
+    <div class="glass-panel reports-table-container">
+        <h3>Test History</h3>
+        {% if tests %}
+        <div class="table-scroll">
+        <table class="reports-table">
+            <thead>
+                <tr>
+                    <th>Test</th>
+                    <th>Test Type</th>
+                    <th>Score</th>
+                    <th>Result</th>
+                    <th>Date</th>
+                    {% if session.get('user_id') %}
+                    <th>Manage</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in tests %}
+                <tr class="clickable" data-href="{{ url_for('report_detail', report_id=t.id) }}">
+                    <td>{{ loop.revindex }}</td>
+                    <td>
+                        <span class="badge badge-{{ t.test_type }}">{{ t.test_type|capitalize }}</span>
+                    </td>
+                    <td>{{ t.score }}/{{ t.total_questions }}</td>
+                    <td>{{ t.diagnosis }}</td>
+                    <td>{{ t.timestamp }}</td>
+                    {% if session.get('user_id') %}
+                    <td>
+                        <button type="button" class="btn-danger-sm toggle-delete-report" data-report-id="{{ t.id }}">Delete</button>
+                        <div class="inline-delete-box" id="del-confirm-{{ t.id }}" style="display:none;">
+                            <form method="POST" action="{{ url_for('delete_report', report_id=t.id) }}" class="inline-confirm-form">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="password" name="password" placeholder="Confirm password" required>
+                                <button type="submit" class="btn-danger-sm">Confirm</button>
+                                <button type="button" class="btn-cancel-sm cancel-delete-report" data-report-id="{{ t.id }}">Cancel</button>
+                            </form>
+                        </div>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <p style="margin-bottom: 18px;">No reports yet. Complete an Ishihara, D-15, or Mosaic test to see your results here.</p>
+            <div class="empty-actions">
+                <button type="button" data-href="{{ url_for('test') }}" style="padding: 10px 22px; font-size: 14px;">Take Ishihara Test</button>
+                <button type="button" data-href="{{ url_for('d15') }}" style="padding: 10px 22px; font-size: 14px;">Take D-15 Test</button>
+                <button type="button" data-href="{{ url_for('mosaic') }}" style="padding: 10px 22px; font-size: 14px;">Take Mosaic Test</button>
+            </div>
         </div>
         {% endif %}
-    </section>
+    </div>
 
-    <footer class="footer">
-        © 2026 Color Vision Deficiency Detector | Academic Project
-    </footer>
+    {% if tests %}
+    <div class="charts-row">
+        <div class="glass-panel chart-container">
+            <h3>Diagnosis Distribution</h3>
+            <div class="chart-canvas-wrap">
+                <canvas id="pieChart" role="img" aria-label="Personal diagnosis distribution pie chart"></canvas>
+            </div>
+        </div>
+        <div class="glass-panel chart-container">
+            <h3>Tests Over Time</h3>
+            <div class="chart-canvas-wrap">
+                <canvas id="barChart" role="img" aria-label="Tests taken over time bar chart"></canvas>
+            </div>
+        </div>
+    </div>
+    {% endif %}
 
-    <script type="application/json" id="reports-tests-data">{{ tests | tojson }}</script>
-    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
-</body>
+    {% if session.get('user_id') %}
+    <div class="danger-zone reports-danger-zone">
+        <h3>Privacy &amp; Account Controls</h3>
+        <p class="privacy-note" style="margin-top:0; max-width:none;">
+            Your screening records belong solely to your account. Deleting your account permanently removes your profile and all associated test results.
+        </p>
+        <form method="POST" action="{{ url_for('delete_account') }}" class="inline-confirm-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="password" name="password" placeholder="Enter password to confirm" required>
+            <button type="submit" class="btn-danger-sm">Delete My Account &amp; All Results</button>
+        </form>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}
 
-</html>
+{% block bubbles %}{% endblock %}
+
+{% block scripts %}
+<script type="application/json" id="reports-tests-data">{{ tests | tojson }}</script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+{% endblock %}

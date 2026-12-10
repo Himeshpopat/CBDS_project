@@ -1,221 +1,171 @@
-<!DOCTYPE html>
-<html>
+{% extends "base.html" %}
 
-<head>
-    <title>Mosaic Test - Color Vision Deficiency Detector</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-    <style>
-        .mosaic-console {
-            display: grid;
-            grid-template-columns: auto 1fr;
-            gap: 32px;
-            align-items: center;
-            max-width: 920px;
-            margin: 14px auto 0;
-        }
+{% block title %}Mosaic Test - Color Vision Deficiency Detector{% endblock %}
+{% block meta_description %}Group 36 colored tiles across three structured rounds to screen for red-green and blue-yellow color confusion.{% endblock %}
 
-        .mosaic-board-wrap {
-            background: rgba(0, 0, 0, 0.28);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 22px;
-            padding: 22px;
-            display: flex;
-            justify-content: center;
-        }
+{% block head_extra %}
+<style>
+    .mosaic-console {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 32px;
+        align-items: center;
+        max-width: 920px;
+        margin: 14px auto 0;
+    }
 
-        #mosaicBoard {
-            display: grid;
-            grid-template-columns: repeat(6, 1fr);
-            gap: 8px;
-            width: 316px;
-        }
+    .mosaic-board-wrap {
+        background: rgba(0, 0, 0, 0.28);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 22px;
+        padding: 22px;
+        display: flex;
+        justify-content: center;
+    }
 
-        .m-tile {
-            width: 46px;
-            height: 46px;
-            border-radius: 9px;
-            cursor: pointer;
-            border: 3px solid transparent;
-            transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-            box-sizing: border-box;
-        }
+    #mosaicBoard {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 8px;
+        width: 316px;
+    }
 
-        .m-tile:hover {
-            transform: scale(1.08);
-        }
+    .m-tile {
+        width: 46px;
+        height: 46px;
+        border-radius: 9px;
+        cursor: pointer;
+        border: 3px solid transparent;
+        transition: transform 0.15s ease, border-color 0.15s ease;
+        box-sizing: border-box;
+    }
 
-        .m-tile.selected {
-            border-color: #ffffff;
-            box-shadow: 0 0 0 2px rgba(255,255,255,0.6), 0 4px 12px rgba(0,0,0,0.4);
-            transform: scale(1.10);
-        }
+    .m-tile:hover { transform: scale(1.08); }
+    .m-tile.selected { border-color: #ffffff; transform: scale(1.10); }
+    .m-tile.grouped-0 { border-color: #f59e0b; }
+    .m-tile.grouped-1 { border-color: #34d399; }
+    .m-tile.grouped-2 { border-color: #60a5fa; }
+    .m-tile.grouped-3 { border-color: #f472b6; }
 
-        .m-tile.grouped-0 { border-color: #f59e0b; box-shadow: 0 0 0 2px rgba(245,158,11,0.5); }
-        .m-tile.grouped-1 { border-color: #34d399; box-shadow: 0 0 0 2px rgba(52,211,153,0.5); }
-        .m-tile.grouped-2 { border-color: #60a5fa; box-shadow: 0 0 0 2px rgba(96,165,250,0.5); }
-        .m-tile.grouped-3 { border-color: #f472b6; box-shadow: 0 0 0 2px rgba(244,114,182,0.5); }
+    .mosaic-panel {
+        padding: 28px 30px;
+        text-align: left;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+    }
 
-        .mosaic-panel {
-            padding: 28px 30px;
-            text-align: left;
-            display: flex;
-            flex-direction: column;
-            gap: 18px;
-        }
+    .instr-badge {
+        font-size: 14.5px;
+        color: rgba(255, 255, 255, 0.85);
+        margin: 0;
+        line-height: 1.5;
+    }
 
-        .instr-badge {
-            font-size: 14.5px;
-            color: rgba(255, 255, 255, 0.85);
-            margin: 0;
-            line-height: 1.5;
-        }
+    .group-row {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
 
-        .group-row {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 12px;
-        }
+    .group-btn {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: rgba(255,255,255,0.08);
+        border: 1.5px solid rgba(255,255,255,0.22);
+        color: white;
+        font-size: 14.5px;
+        font-weight: 600;
+        padding: 12px 14px;
+        border-radius: 12px;
+        cursor: pointer;
+        transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+    }
 
-        .group-btn {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            background: rgba(255,255,255,0.08);
-            border: 1.5px solid rgba(255,255,255,0.22);
-            color: white;
-            font-size: 14.5px;
-            font-weight: 600;
-            padding: 12px 14px;
-            border-radius: 12px;
-            cursor: pointer;
-            transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
-        }
+    .group-btn .swatch {
+        width: 14px;
+        height: 14px;
+        border-radius: 4px;
+        flex-shrink: 0;
+    }
 
-        .group-btn .swatch {
-            width: 14px;
-            height: 14px;
-            border-radius: 4px;
-            flex-shrink: 0;
-        }
+    .group-btn:hover { background: rgba(255,255,255,0.16); transform: translateY(-2px); box-shadow: none; }
+    .group-btn:active { transform: translateY(0); }
+    .group-btn.active-group { background: rgba(79,172,254,0.22); border-color: #4facfe; }
 
-        .group-btn:hover  { background: rgba(255,255,255,0.16); transform: translateY(-2px); box-shadow: none; }
-        .group-btn:active { transform: translateY(0); }
-        .group-btn.active-group { background: rgba(79,172,254,0.22); border-color: #4facfe; }
+    .mosaic-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        margin-top: 4px;
+    }
 
-        .mosaic-actions {
-            display: grid;
-            grid-template-columns: 1fr 1.4fr;
-            gap: 10px;
-            margin-top: 4px;
-        }
+    .action-btn {
+        background: rgba(255,255,255,0.1);
+        border: 1px solid rgba(255,255,255,0.22);
+        color: white;
+        padding: 10px 22px;
+        font-size: 14px;
+        border-radius: 30px;
+        cursor: pointer;
+        transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+    }
 
-        .action-btn {
-            background: rgba(255,255,255,0.1);
-            border: 1px solid rgba(255,255,255,0.25);
-            color: white;
-            font-size: 14px;
-            padding: 11px 16px;
-            border-radius: 12px;
-            cursor: pointer;
-            transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
-        }
+    .action-btn:hover { background: rgba(255,255,255,0.2); box-shadow: none; }
+    .next-btn { background: linear-gradient(135deg, #ff512f, #dd2476); border: none; font-weight: 600; }
 
-        .action-btn:hover  { background: rgba(255,255,255,0.18); transform: translateY(-2px); box-shadow: none; }
+    .g-count {
+        background: rgba(255,255,255,0.18);
+        border-radius: 10px;
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 700;
+    }
 
-        .next-btn {
-            background: linear-gradient(45deg, #ff512f, #dd2476);
-            border: none;
-        }
+    @media (max-width: 768px) {
+        .mosaic-console { grid-template-columns: 1fr; gap: 20px; }
+        .mosaic-board-wrap { padding: 14px; }
+        #mosaicBoard { width: 252px; gap: 5px; }
+        .m-tile { width: 37px; height: 37px; }
+        .mosaic-panel { padding: 20px 16px; }
+        .group-row { grid-template-columns: 1fr; }
+    }
+</style>
+{% endblock %}
 
-        .next-btn:hover {
-            background: linear-gradient(45deg, #ff512f, #dd2476);
-            box-shadow: 0 10px 22px rgba(255, 80, 100, 0.35);
-        }
+{% block content %}
+<section class="hero ishihara-page test-hero">
+    <span class="eyebrow" id="questionCount">Round 1 of {{ total_questions }}</span>
+    <h1 style="margin-bottom: 52px;">Mosaic Test</h1>
 
-        .g-count {
-            background: rgba(255,255,255,0.18);
-            border-radius: 10px;
-            padding: 2px 8px;
-            font-size: 11px;
-            font-weight: 700;
-        }
-
-        @media (max-width: 768px) {
-            .mosaic-console {
-                grid-template-columns: 1fr;
-            }
-            #mosaicBoard { width: 252px; gap: 5px; }
-            .m-tile { width: 37px; height: 37px; }
-        }
-    </style>
-</head>
-
-<body>
-
-    <nav class="main-nav">
-        <a href="{{ url_for('index') }}" class="logo">Color Vision Deficiency Detector</a>
-        <div class="nav-links">
-            <a href="{{ url_for('dashboard') }}">Dashboard</a>
-            <a href="{{ url_for('test') }}">Ishihara</a>
-            <a href="{{ url_for('d15') }}">D-15</a>
-            <a href="{{ url_for('mosaic') }}">Mosaic</a>
-            {% if session.get('user_id') %}
-            <a href="{{ url_for('reports') }}">Reports</a>
-            {% endif %}
-            <a href="{{ url_for('simulation') }}">Simulation</a>
-            <a href="{{ url_for('about') }}">About</a>
-            <button type="button" class="mode-btn">Dark Mode</button>
-            {% if session.get('user_id') %}
-            <form method="POST" action="{{ url_for('logout') }}" class="nav-logout-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="nav-logout-btn">Logout</button>
-            </form>
-            {% else %}
-            <a href="{{ url_for('login') }}">Login / Sign Up</a>
-            {% endif %}
-        </div>
-    </nav>
-
-    <section class="hero ishihara-page test-hero">
-        <span class="eyebrow" id="questionCount">Round 1 of {{ total_questions }}</span>
-        <h1 style="margin-bottom: 52px;">Mosaic Test</h1>
-
-        <div class="mosaic-console">
-            <div class="mosaic-board-wrap">
-                <div id="mosaicBoard"></div>
-            </div>
-
-            <div class="glass-panel mosaic-panel">
-                <p class="instr-badge" id="instrText">
-                    <strong>How to play:</strong> Select a color group below, then tap all tiles on the grid that belong to that hue family.
-                </p>
-
-                <div class="group-row" id="groupRow"></div>
-
-                <div class="mosaic-actions">
-                    <button type="button" class="action-btn" id="mosaicResetBtn">↺ Reset</button>
-                    <button type="button" class="action-btn next-btn" id="mosaicNextBtn">Next →</button>
-                </div>
-            </div>
+    <div class="mosaic-console">
+        <div class="mosaic-board-wrap">
+            <div id="mosaicBoard"></div>
         </div>
 
-        <form id="mosaicForm" action="{{ url_for('submit_mosaic') }}" method="post" style="display:none;">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" id="mosaicAnswersField" name="mosaicAnswersJson" value="[]">
-        </form>
-    </section>
+        <div class="glass-panel mosaic-panel">
+            <p class="instr-badge" id="instrText">
+                <strong>How to play:</strong> Select a color group below, then tap all tiles on the grid that belong to that hue family.
+            </p>
 
-    <div class="bubbles">
-        <span></span><span></span><span></span>
-        <span></span><span></span><span></span>
+            <div class="group-row" id="groupRow"></div>
+
+            <div class="mosaic-actions">
+                <button type="button" class="action-btn" id="mosaicResetBtn">↺ Reset</button>
+                <button type="button" class="action-btn next-btn" id="mosaicNextBtn">Next →</button>
+            </div>
+        </div>
     </div>
 
-    <footer class="footer">
-        © 2026 Color Vision Deficiency Detector | Academic Project
-    </footer>
+    <form id="mosaicForm" action="{{ url_for('submit_mosaic') }}" method="post" style="display:none;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" id="mosaicAnswersField" name="mosaicAnswersJson" value="[]">
+    </form>
+</section>
+{% endblock %}
 
-    <script type="application/json" id="mosaic-data">{{ questions_json | safe }}</script>
-    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
-</body>
-</html>
+{% block scripts %}
+<script type="application/json" id="mosaic-data">{{ questions_json | safe }}</script>
+{% endblock %}

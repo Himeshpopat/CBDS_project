@@ -1,228 +1,169 @@
-<!DOCTYPE html>
-<html>
+{% extends "base.html" %}
 
-<head>
-    <title>Color Vision Simulation - Color Vision Deficiency Detector</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+{% block title %}Color Vision Simulation - Color Vision Deficiency Detector{% endblock %}
+{% block meta_description %}Preview any image locally in your browser under Protanopia, Deuteranopia, and Tritanopia using linear-sRGB LMS color-vision matrices.{% endblock %}
 
-    <style>
-        .sim-wrapper {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 26px;
-        }
+{% block head_extra %}
+<style>
+    .sim-wrapper {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 26px;
+    }
 
-        .sim-toolbar {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-wrap: wrap;
-            gap: 16px;
-            width: 100%;
-            padding: 16px 24px;
-            border-radius: 18px;
-        }
+    .sim-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 16px;
+        width: 100%;
+        padding: 16px 24px;
+        border-radius: 18px;
+    }
 
-        .upload-btn-label {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            padding: 11px 20px;
-            border-radius: 30px;
-            border: 1.5px dashed rgba(255, 255, 255, 0.45);
-            cursor: pointer;
-            font-size: 14.5px;
-            font-weight: 600;
-            transition: background 0.25s, border-color 0.25s;
-        }
+    .upload-btn-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 11px 20px;
+        border-radius: 30px;
+        border: 1.5px dashed rgba(255, 255, 255, 0.45);
+        cursor: pointer;
+        font-size: 14.5px;
+        font-weight: 600;
+        transition: background-color 0.2s, border-color 0.2s;
+    }
 
-        .upload-btn-label:hover {
-            background: rgba(255, 255, 255, 0.1);
-            border-color: #4facfe;
-        }
+    .upload-btn-label:hover {
+        background: rgba(255, 255, 255, 0.1);
+        border-color: #4facfe;
+    }
 
-        select {
-            padding: 11px 28px;
-            border-radius: 30px;
-            border: none;
-            font-size: 14.5px;
-            font-weight: 600;
-            font-family: inherit;
-            color: #162a38;
-            background: rgba(255, 255, 255, 0.95);
-            text-align: center;
-            text-align-last: center;
-            cursor: pointer;
-            min-width: 245px;
-        }
+    select {
+        padding: 11px 28px;
+        border-radius: 30px;
+        border: none;
+        font-size: 14.5px;
+        font-weight: 600;
+        font-family: inherit;
+        color: #162a38;
+        background: rgba(255, 255, 255, 0.95);
+        text-align: center;
+        text-align-last: center;
+        cursor: pointer;
+        min-width: 245px;
+    }
 
-        select option {
-            text-align: center;
-        }
+    select option { text-align: center; }
+    .sim-btn { padding: 11px 24px; font-size: 14.5px; }
 
-        .sim-btn {
-            padding: 11px 24px;
-            font-size: 14.5px;
-        }
+    .image-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        width: 100%;
+    }
 
-        .image-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 24px;
-            width: 100%;
-        }
+    .image-box {
+        padding: 20px;
+        height: clamp(250px, 42vh, 360px);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        position: relative;
+    }
 
-        .image-box {
-            padding: 20px;
-            height: clamp(250px, 42vh, 360px);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: space-between;
-            position: relative;
-        }
+    .image-box h3 {
+        margin: 0;
+        font-size: 14px;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: #ffc83c;
+    }
 
-        .image-box h3 {
-            margin: 0;
-            font-size: 14px;
-            letter-spacing: 1px;
-            text-transform: uppercase;
-            color: #ffc83c;
-        }
+    .image-preview-area {
+        flex: 1;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        margin-top: 8px;
+        border-radius: 12px;
+        background: rgba(0, 0, 0, 0.2);
+        border: 1px dashed rgba(255, 255, 255, 0.12);
+        position: relative;
+    }
 
-        .image-preview-area {
-            flex: 1;
-            width: 100%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            overflow: hidden;
-            margin-top: 8px;
-            border-radius: 12px;
-            background: rgba(0, 0, 0, 0.2);
-            border: 1px dashed rgba(255, 255, 255, 0.12);
-            position: relative;
-        }
+    .image-preview-area img {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+        border-radius: 8px;
+    }
 
-        .image-preview-area::before {
-            content: "Upload an image above to preview";
-            font-size: 13px;
-            color: rgba(255, 255, 255, 0.42);
-            position: absolute;
-            pointer-events: none;
-        }
+    .image-preview-area img:not([src]),
+    .image-preview-area img[src=""] { display: none; }
 
-        .image-box img {
-            max-width: 100%;
-            max-height: 100%;
-            object-fit: contain;
-            border-radius: 10px;
-            transition: filter 0.3s ease;
-            position: relative;
-            z-index: 1;
-        }
+    @media (max-width: 768px) {
+        .image-grid { grid-template-columns: 1fr; gap: 16px; }
+        .sim-toolbar { padding: 14px 16px; gap: 12px; }
+        select { min-width: 0; width: 100%; }
+    }
+</style>
+{% endblock %}
 
-        #originalImage:not([src]),
-        #simulatedImage:not([src]) {
-            display: none;
-        }
-
-        @media(max-width: 768px) {
-            .image-grid {
-                grid-template-columns: 1fr;
-            }
-            .image-box {
-                height: 220px;
-            }
-        }
-    </style>
-</head>
-
-<body>
-
-    <nav class="main-nav">
-        <a href="{{ url_for('index') }}" class="logo">Color Vision Deficiency Detector</a>
-
-        <div class="nav-links">
-            <a href="{{ url_for('dashboard') }}">Dashboard</a>
-            <a href="{{ url_for('test') }}">Ishihara</a>
-            <a href="{{ url_for('d15') }}">D-15</a>
-            <a href="{{ url_for('mosaic') }}">Mosaic</a>
-            {% if session.get('user_id') %}
-            <a href="{{ url_for('reports') }}">Reports</a>
-            {% endif %}
-            <a href="{{ url_for('simulation') }}">Simulation</a>
-            <a href="{{ url_for('about') }}">About</a>
-            <button type="button" class="mode-btn">Dark Mode</button>
-            {% if session.get('user_id') %}
-            <form method="POST" action="{{ url_for('logout') }}" class="nav-logout-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="nav-logout-btn">Logout</button>
-            </form>
-            {% else %}
-            <a href="{{ url_for('login') }}">Login / Sign Up</a>
-            {% endif %}
-        </div>
-    </nav>
-
-    <section class="hero test-hero sim-wrapper">
-        <div>
-            <span class="eyebrow">Live Perception Preview</span>
-            <h1>Color Vision Simulation</h1>
-        </div>
-
-        <div class="glass-panel sim-toolbar">
-            <label class="upload-btn-label">
-                📁 Choose Image
-                <input type="file" id="imageUpload" accept="image/*" hidden>
-            </label>
-
-            <select id="visionType">
-                <option value="normal">Normal Vision</option>
-                <option value="protanopia">Protanopia (Red-Blind)</option>
-                <option value="deuteranopia">Deuteranopia (Green-Blind)</option>
-                <option value="tritanopia">Tritanopia (Blue-Yellow)</option>
-            </select>
-
-            <button type="button" class="sim-btn" id="simApplyBtn">Apply</button>
-            <button type="button" class="sim-btn" id="simResetBtn" style="background: transparent; border: 1.5px solid rgba(255,255,255,0.35);">Reset</button>
-        </div>
-
-        <div id="simUploadError" style="color:#ff8a80; font-size:13px; display:none;"></div>
-
-        <div class="image-grid">
-            <div class="glass-panel image-box">
-                <h3>Original</h3>
-                <div class="image-preview-area">
-                    <img id="originalImage" alt="Original uploaded preview">
-                </div>
-            </div>
-
-            <div class="glass-panel image-box">
-                <h3>Simulated</h3>
-                <div class="image-preview-area">
-                    <img id="simulatedImage" alt="Simulated preview">
-                </div>
-            </div>
-        </div>
-
-        <p class="disclaimer" style="margin: 0; font-size: 12px;">
-            Processed locally in your browser using linear-sRGB LMS color-vision matrices. Educational demonstration only.
-        </p>
-    </section>
-
-    <div class="bubbles">
-        <span></span><span></span><span></span>
-        <span></span><span></span><span></span>
+{% block content %}
+<section class="hero test-hero sim-wrapper">
+    <div>
+        <span class="eyebrow">Live Perception Preview</span>
+        <h1>Color Vision Simulation</h1>
     </div>
 
-    <footer class="footer">
-        © 2026 Color Vision Deficiency Detector | Academic Project
-    </footer>
+    <div class="glass-panel sim-toolbar">
+        <label class="upload-btn-label">
+            📁 Choose Image
+            <input type="file" id="imageUpload" accept="image/*" hidden>
+        </label>
 
-    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/sim.js') }}"></script>
-</body>
+        <select id="visionType" aria-label="Vision deficiency type">
+            <option value="normal">Normal Vision</option>
+            <option value="protanopia">Protanopia (Red-Blind)</option>
+            <option value="deuteranopia">Deuteranopia (Green-Blind)</option>
+            <option value="tritanopia">Tritanopia (Blue-Yellow)</option>
+        </select>
 
-</html>
+        <button type="button" class="sim-btn" id="simApplyBtn">Apply</button>
+        <button type="button" class="sim-btn" id="simResetBtn" style="background: transparent; border: 1.5px solid rgba(255,255,255,0.35);">Reset</button>
+    </div>
+
+    <p id="simUploadError" style="display:none; color:#ff8a80; font-size:13.5px; margin:0;" role="alert"></p>
+
+    <div class="image-grid">
+        <div class="glass-panel image-box">
+            <h3>Original</h3>
+            <div class="image-preview-area">
+                <img id="originalImage" alt="Original preview">
+            </div>
+        </div>
+
+        <div class="glass-panel image-box">
+            <h3>Simulated</h3>
+            <div class="image-preview-area">
+                <img id="simulatedImage" alt="Simulated preview">
+            </div>
+        </div>
+    </div>
+
+    <p class="disclaimer" style="margin: 0; font-size: 12px;">
+        Processed locally in your browser using linear-sRGB LMS color-vision matrices. Educational demonstration only.
+    </p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/sim.js') }}"></script>
+{% endblock %}

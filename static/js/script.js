@@ -45,6 +45,10 @@ document.addEventListener("DOMContentLoaded", function () {
       const input = document.getElementById("answerInput");
       if (input) {
         input.blur();
+        input.addEventListener("input", function () {
+          const errEl = document.getElementById("ishiharaError");
+          if (errEl) errEl.style.display = "none";
+        });
         input.addEventListener("keydown", function (e) {
           if (e.key === "Enter") nextQuestion();
         });
@@ -95,6 +99,18 @@ function loadPlate(index) {
     plateImage.src = "/static/images/" + plate.image;
   }
 
+  // Preload next plate image for instant transitions
+  if (index + 1 < PLATE_DATA.length && PLATE_DATA[index + 1]) {
+    const preloader = new Image();
+    preloader.src = "/static/images/" + PLATE_DATA[index + 1].image;
+  }
+
+  const errEl = document.getElementById("ishiharaError");
+  if (errEl) {
+    errEl.style.display = "none";
+    errEl.textContent = "";
+  }
+
   const questionCount = document.getElementById("questionCount");
   if (questionCount) {
     questionCount.innerText =
@@ -121,9 +137,13 @@ function nextQuestion() {
 
   const userAnswer = answerInput.value.trim();
   if (userAnswer === "") {
-    alert(
-      "Please enter an answer before proceeding.\nType 0 if you cannot see any number."
-    );
+    const errEl = document.getElementById("ishiharaError");
+    if (errEl) {
+      errEl.textContent =
+        "Please enter a number before proceeding (type 0 if you cannot see one).";
+      errEl.style.display = "block";
+    }
+    answerInput.focus();
     return;
   }
 

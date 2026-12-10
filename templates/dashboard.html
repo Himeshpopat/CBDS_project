@@ -1,256 +1,193 @@
-<!DOCTYPE html>
-<html>
+{% extends "base.html" %}
 
-<head>
-    <title>Dashboard - Color Vision Deficiency Detector</title>
-    {% if auto_download %}
-    <meta name="auto-download-url" content="{{ auto_download }}">
-    {% endif %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+{% block title %}Dashboard - Color Vision Deficiency Detector{% endblock %}
+{% block meta_description %}Review your recent color vision screening history and launch Ishihara, Farnsworth D-15, Mosaic, or live simulation tests.{% endblock %}
 
-    <style>
-        .dash-hero {
-            width: min(92%, 1080px);
-            margin: 36px auto 28px;
-        }
+{% block head_extra %}
+{% if auto_download %}
+<meta name="auto-download-url" content="{{ auto_download }}">
+{% endif %}
+<style>
+    .dash-hero {
+        width: min(92%, 1080px);
+        margin: 36px auto 28px;
+    }
 
-        .dash-top-row {
-            display: flex;
-            align-items: flex-end;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 12px 20px;
-            margin-bottom: 28px;
-            text-align: left;
-        }
+    .dash-top-row {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px 20px;
+        margin-bottom: 28px;
+        text-align: left;
+    }
 
-        .dash-top-row h1 {
-            margin-bottom: 6px;
-            text-align: left;
-        }
+    .dash-top-row h1 {
+        margin-bottom: 6px;
+        text-align: left;
+    }
 
-        .dash-top-row p {
-            margin-bottom: 0;
-        }
+    .dash-top-row p { margin-bottom: 0; }
 
+    .dashboard-grid.compact-row {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 18px;
+        width: 100%;
+        margin: 28px 0 0;
+    }
+
+    .guest-dash-card {
+        max-width: 680px;
+        margin: 0 auto;
+        padding: 36px 34px;
+        text-align: center;
+    }
+
+    .guest-dash-card h2 { margin: 0 0 12px; font-size: 22px; color: #ffc83c; }
+
+    .guest-dash-actions {
+        display: flex;
+        gap: 14px;
+        justify-content: center;
+        flex-wrap: wrap;
+        margin-top: 24px;
+    }
+
+    .btn-outline-dash {
+        background: transparent;
+        border: 2px solid rgba(255, 255, 255, 0.35);
+        color: #fff;
+    }
+
+    .btn-outline-dash:hover { background: rgba(255, 255, 255, 0.1); box-shadow: none; }
+
+    .card {
+        padding: 30px 14px;
+        border-radius: 18px;
+        background: rgba(20, 39, 52, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+        cursor: pointer;
+        font-size: 16px;
+        font-weight: 700;
+        position: relative;
+        overflow: hidden;
+        transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+        text-align: center;
+    }
+
+    .card:hover {
+        transform: translateY(-4px);
+        background: rgba(28, 52, 68, 0.84);
+        border-color: rgba(79, 172, 254, 0.6);
+    }
+
+    .icon { font-size: 34px; margin-bottom: 8px; }
+    .gif { width: 38px; height: 38px; }
+
+    .history-panel { padding: 14px 20px; margin: 0 auto; }
+    .history-panel th,
+    .history-panel td { padding: 8px 12px; font-size: 14px; }
+
+    @media(max-width: 900px) {
         .dashboard-grid.compact-row {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 18px;
-            width: 100%;
-            margin: 28px 0 0;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
         }
+    }
 
-        .guest-dash-card {
-            max-width: 680px;
-            margin: 0 auto;
-            padding: 36px 34px;
+    @media(max-width: 600px) {
+        .dash-top-row {
+            flex-direction: column;
+            align-items: center;
             text-align: center;
         }
-
-        .guest-dash-card h2 {
-            margin: 0 0 12px;
-            font-size: 22px;
-            color: #ffc83c;
-        }
-
-        .guest-dash-actions {
-            display: flex;
+        .dash-top-row h1 { text-align: center; }
+        .dashboard-grid.compact-row {
+            grid-template-columns: 1fr;
             gap: 14px;
-            justify-content: center;
-            flex-wrap: wrap;
-            margin-top: 24px;
         }
+        .guest-dash-card { padding: 26px 18px; }
+    }
+</style>
+{% endblock %}
 
-        .btn-outline-dash {
-            background: transparent;
-            border: 2px solid rgba(255, 255, 255, 0.35);
-            color: #fff;
-        }
-
-        .btn-outline-dash:hover {
-            background: rgba(255, 255, 255, 0.1);
-            box-shadow: none;
-        }
-
-        .card {
-            padding: 30px 14px;
-            border-radius: 18px;
-            background: rgba(20, 39, 52, 0.72);
-            border: 1px solid rgba(255, 255, 255, 0.13);
-            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
-            cursor: pointer;
-            font-size: 16px;
-            font-weight: 700;
-            position: relative;
-            overflow: hidden;
-            transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
-            text-align: center;
-        }
-
-        .card:hover {
-            transform: translateY(-4px);
-            background: rgba(28, 52, 68, 0.84);
-            border-color: rgba(79, 172, 254, 0.6);
-        }
-
-        .icon {
-            font-size: 34px;
-            margin-bottom: 8px;
-        }
-
-        .gif {
-            width: 38px;
-            height: 38px;
-        }
-
-        .history-panel {
-            padding: 14px 20px;
-            margin: 0 auto;
-        }
-
-        .history-panel th,
-        .history-panel td {
-            padding: 8px 12px;
-            font-size: 14px;
-        }
-
-        @media(max-width: 900px) {
-            .dashboard-grid.compact-row {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
-        }
-
-        @media(max-width: 600px) {
-            .dash-top-row {
-                flex-direction: column;
-                align-items: center;
-                text-align: center;
-            }
-            .dash-top-row h1 {
-                text-align: center;
-            }
-            .dashboard-grid.compact-row {
-                grid-template-columns: 1fr;
-                gap: 14px;
-            }
-        }
-    </style>
-</head>
-
-<body>
-
-    <nav class="main-nav">
-        <a href="{{ url_for('index') }}" class="logo">Color Vision Deficiency Detector</a>
-
-        <div class="nav-links">
-            <a href="{{ url_for('dashboard') }}">Dashboard</a>
-            <a href="{{ url_for('test') }}">Ishihara</a>
-            <a href="{{ url_for('d15') }}">D-15</a>
-            <a href="{{ url_for('mosaic') }}">Mosaic</a>
-            {% if session.get('user_id') %}
-                <a href="{{ url_for('reports') }}">Reports</a>
-            {% endif %}
-            <a href="{{ url_for('simulation') }}">Simulation</a>
-            <a href="{{ url_for('about') }}">About</a>
-            <button type="button" class="mode-btn">Dark Mode</button>
-
-            {% if session.get('user_id') %}
-                <form method="POST" action="{{ url_for('logout') }}" class="nav-logout-form">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="nav-logout-btn">Logout</button>
-                </form>
-            {% else %}
-                <a href="{{ url_for('login') }}">Login / Sign Up</a>
-            {% endif %}
+{% block content %}
+<section class="hero dash-hero">
+    {% if session.get('user_id') %}
+        <div class="dash-top-row">
+            <div>
+                <span class="eyebrow">Personal Workspace</span>
+                <h1>Welcome, {{ session['user_name'] }}</h1>
+                <p>Review your recent screening activity and launch a new test.</p>
+            </div>
+            <button type="button" data-href="{{ url_for('reports') }}" style="padding: 10px 22px; font-size: 14px;">View Full Reports &amp; PDFs →</button>
         </div>
-    </nav>
 
-    <section class="hero dash-hero">
-        {% if session.get('user_id') %}
-            <div class="dash-top-row">
-                <div>
-                    <span class="eyebrow">Personal Workspace</span>
-                    <h1>Welcome, {{ session['user_name'] }}</h1>
-                    <p>Review your recent screening activity and launch a new test.</p>
-                </div>
-                <button type="button" data-href="{{ url_for('reports') }}" style="padding: 10px 22px; font-size: 14px;">View Full Reports &amp; PDFs →</button>
-            </div>
-
-            {% if user_history %}
-            <div class="table-scroll glass-panel history-panel">
-                <table style="width: 100%; text-align: left; border-collapse: collapse;">
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.2); color: #ffc83c;">
-                        <th>Date</th>
-                        <th>Test</th>
-                        <th>Diagnosis</th>
-                    </tr>
-                    {% for test in user_history %}
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.06);">
-                        <td>{{ test.timestamp.split(' ')[0] }}</td>
-                        <td>{{ test.test_type|capitalize }}</td>
-                        <td>{{ test.diagnosis }}</td>
-                    </tr>
-                    {% endfor %}
-                </table>
-            </div>
-            {% else %}
-                <div class="glass-panel" style="padding: 18px; margin-bottom: 8px;">
-                    <p style="color: #ffc83c; margin: 0;">No screening history found yet. Launch your first test below.</p>
-                </div>
-            {% endif %}
-
-            <div class="dashboard-grid compact-row">
-                <div class="card" data-href="{{ url_for('test') }}">
-                    <div class="icon">🎨</div>
-                    Ishihara Test
-                </div>
-
-                <div class="card" data-href="{{ url_for('d15') }}">
-                    <div class="icon"><img src="{{ url_for('static', filename='images/wheel.png') }}" class="gif" alt="D-15"></div>
-                    D-15 Test
-                </div>
-
-                <div class="card" data-href="{{ url_for('mosaic') }}">
-                    <div class="icon"><img src="{{ url_for('static', filename='images/color-box.png') }}" class="gif" alt="Mosaic"></div>
-                    Mosaic Test
-                </div>
-
-                <div class="card" data-href="{{ url_for('simulation') }}">
-                    <div class="icon">👁️</div>
-                    Simulation
-                </div>
-            </div>
-
+        {% if user_history %}
+        <div class="table-scroll glass-panel history-panel">
+            <table style="width: 100%; text-align: left; border-collapse: collapse;">
+                <tr style="border-bottom: 1px solid rgba(255,255,255,0.2); color: #ffc83c;">
+                    <th>Date</th>
+                    <th>Test</th>
+                    <th>Diagnosis</th>
+                </tr>
+                {% for test in user_history %}
+                <tr style="border-bottom: 1px solid rgba(255,255,255,0.06);">
+                    <td>{{ test.timestamp.split(' ')[0] }}</td>
+                    <td>{{ test.test_type|capitalize }}</td>
+                    <td>{{ test.diagnosis }}</td>
+                </tr>
+                {% endfor %}
+            </table>
+        </div>
         {% else %}
-            <h1>Personal Dashboard</h1>
-            <p class="page-subtitle" style="margin-top: 22px; margin-bottom: 38px;">Sign in to track your screening history, view analytics, and download clinical PDF reports.</p>
-
-            <div class="glass-panel guest-dash-card">
-                <h2>Unlock Your Screening Workspace</h2>
-                <p style="margin-bottom: 0;">
-                    Your personal dashboard stores recent test results, tracks color vision trends over time, and lets you export downloadable PDF reports. You can also take any screening test immediately as a guest from the Home page.
-                </p>
-                <div class="guest-dash-actions">
-                    <button type="button" data-href="{{ url_for('login') }}">Log In</button>
-                    <button type="button" class="btn-outline-dash" data-href="{{ url_for('signup') }}">Create Account</button>
-                    <button type="button" class="btn-outline-dash" data-href="{{ url_for('index') }}">Browse Tests on Home</button>
-                </div>
+            <div class="glass-panel" style="padding: 18px; margin-bottom: 8px;">
+                <p style="color: #ffc83c; margin: 0;">No screening history found yet. Launch your first test below.</p>
             </div>
         {% endif %}
-    </section>
 
-    <div class="bubbles">
-        <span></span><span></span><span></span>
-        <span></span><span></span><span></span>
-    </div>
+        <div class="dashboard-grid compact-row">
+            <div class="card" data-href="{{ url_for('test') }}">
+                <div class="icon">🎨</div>
+                Ishihara Test
+            </div>
 
-    <footer class="footer">
-        © 2026 Color Vision Deficiency Detector | Academic Project
-    </footer>
+            <div class="card" data-href="{{ url_for('d15') }}">
+                <div class="icon"><img src="{{ url_for('static', filename='images/wheel.png') }}" class="gif" alt="D-15"></div>
+                D-15 Test
+            </div>
 
-    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
-</body>
+            <div class="card" data-href="{{ url_for('mosaic') }}">
+                <div class="icon"><img src="{{ url_for('static', filename='images/color-box.png') }}" class="gif" alt="Mosaic"></div>
+                Mosaic Test
+            </div>
 
-</html>
+            <div class="card" data-href="{{ url_for('simulation') }}">
+                <div class="icon">👁️</div>
+                Simulation
+            </div>
+        </div>
+    {% else %}
+        <h1>Personal Dashboard</h1>
+        <p class="page-subtitle" style="margin-top: 22px; margin-bottom: 38px;">Sign in to track your screening history, view analytics, and download clinical PDF reports.</p>
+
+        <div class="glass-panel guest-dash-card">
+            <h2>Unlock Your Screening Workspace</h2>
+            <p style="margin-bottom: 0;">
+                Your personal dashboard stores recent test results, tracks color vision trends over time, and lets you export downloadable PDF reports. You can also take any screening test immediately as a guest from the Home page.
+            </p>
+            <div class="guest-dash-actions">
+                <button type="button" data-href="{{ url_for('login') }}">Log In</button>
+                <button type="button" class="btn-outline-dash" data-href="{{ url_for('signup') }}">Create Account</button>
+                <button type="button" class="btn-outline-dash" data-href="{{ url_for('index') }}">Browse Tests on Home</button>
+            </div>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+{% endblock %}

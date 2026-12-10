@@ -1,87 +1,64 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Farnsworth D-15 Test - Color Vision Deficiency Detector</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-    <style>
-        .d15-hero {
-            width: min(94%, 1120px);
-            margin: 36px auto 36px;
-        }
+{% extends "base.html" %}
 
-        .d15-wrapper { display:flex; flex-direction:column; align-items:center; gap:32px; width:100%; }
+{% block title %}Farnsworth D-15 Test - Color Vision Deficiency Detector{% endblock %}
+{% block meta_description %}Arrange 14 hue discs into a smooth gradient to screen for Protan, Deutan, and Tritan color vision confusion axes.{% endblock %}
 
-        .step-cards { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:16px; width:100%; }
-        .step-card { padding:16px 18px; border-radius:14px; text-align:left; display:flex; gap:11px; align-items:flex-start; }
-        .step-n { background:linear-gradient(135deg,#ff512f,#dd2476); border-radius:50%; width:24px; height:24px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:12px; flex-shrink:0; }
-        .step-t { font-size:13.5px; color:#ccc; line-height:1.45; }
-        .step-t strong { color:#fff; }
+{% block head_extra %}
+<style>
+    .d15-hero {
+        width: min(94%, 1120px);
+        margin: 36px auto 36px;
+    }
 
-        .tray-box { padding:32px 28px; width:100%; }
-        .tray-label { font-size:12.5px; color:#bbb; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:24px; }
+    .d15-wrapper { display:flex; flex-direction:column; align-items:center; gap:32px; width:100%; }
 
-        .seq-row { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:center; gap:12px; }
-        .seq-slot { display:flex; flex-direction:column; align-items:center; }
+    .step-cards { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:16px; width:100%; }
+    .step-card { padding:16px 18px; border-radius:14px; text-align:left; display:flex; gap:11px; align-items:flex-start; }
+    .step-n { background:linear-gradient(135deg,#ff512f,#dd2476); border-radius:50%; width:24px; height:24px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:12px; flex-shrink:0; }
+    .step-t { font-size:13.5px; color:#ccc; line-height:1.45; }
+    .step-t strong { color:#fff; }
 
-        .anchor-disc { width:52px; height:52px; border-radius:50%; border:3px solid #ffc83c; box-shadow:0 0 0 3px rgba(255,200,60,0.25), 0 4px 14px rgba(0,0,0,0.5); flex-shrink:0; }
-        .anchor-label { font-size:11px; color:#ffc83c; margin-top:8px; font-weight:600; }
+    .tray-box { padding:32px 28px; width:100%; }
+    .tray-label { font-size:12.5px; color:#bbb; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:24px; }
 
-        .disc { width:48px; height:48px; border-radius:50%; cursor:grab; border:3px solid rgba(255,255,255,0.25); box-shadow:0 4px 12px rgba(0,0,0,0.4); transition:transform .15s, box-shadow .15s, border-color .15s; flex-shrink:0; }
-        .disc:hover { transform:translateY(-5px) scale(1.1); box-shadow:0 10px 24px rgba(0,0,0,0.6); border-color:rgba(255,255,255,0.7); }
-        .disc.dragging { opacity:0.3; cursor:grabbing; }
-        .disc.drag-over { border-color:#4facfe; transform:translateY(-6px) scale(1.12); box-shadow:0 0 0 3px rgba(79,172,254,0.4); }
-        .disc-pos { font-size:11px; color:rgba(255,255,255,0.45); margin-top:8px; font-weight:600; }
+    .seq-row { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:center; gap:12px; }
+    .seq-slot { display:flex; flex-direction:column; align-items:center; }
 
-        .hint { font-size:13.5px; color:#aaa; margin-top:22px; }
+    .anchor-disc { width:52px; height:52px; border-radius:50%; border:3px solid #ffc83c; box-shadow:0 0 0 3px rgba(255,200,60,0.25), 0 4px 14px rgba(0,0,0,0.5); flex-shrink:0; }
+    .anchor-label { font-size:11px; color:#ffc83c; margin-top:8px; font-weight:600; }
 
-        .action-row { display:flex; gap:18px; align-items:center; flex-wrap:wrap; justify-content:center; margin-top:4px; }
-        .btn-ghost { background:transparent; border:2px solid rgba(255,255,255,0.3); color:#ddd; padding:11px 28px; font-size:15px; }
-        .btn-ghost:hover { background:rgba(255,255,255,0.08); transform:translateY(-2px); box-shadow:none; }
-        .note { font-size:12.5px; color:rgba(255,255,255,0.6); max-width:640px; line-height:1.5; }
+    .disc { width:48px; height:48px; border-radius:50%; cursor:grab; border:3px solid rgba(255,255,255,0.25); box-shadow:0 4px 12px rgba(0,0,0,0.4); transition:transform .15s, border-color .15s; flex-shrink:0; }
+    .disc:hover { transform:translateY(-5px) scale(1.1); border-color:rgba(255,255,255,0.7); }
+    .disc.dragging { opacity:0.3; cursor:grabbing; }
+    .disc.drag-over { border-color:#4facfe; transform:translateY(-6px) scale(1.12); }
+    .disc-pos { font-size:11px; color:rgba(255,255,255,0.45); margin-top:8px; font-weight:600; }
 
-        @media(max-width:900px) {
-            .step-cards { grid-template-columns:repeat(2, minmax(0, 1fr)); }
-        }
-        @media(max-width:600px) {
-            .step-cards { grid-template-columns:1fr; }
-            .disc{width:38px;height:38px;}
-            .anchor-disc{width:42px;height:42px;}
-            .tray-box{padding:14px 8px;}
-        }
-    </style>
-</head>
-<body>
+    .hint { font-size:13.5px; color:#aaa; margin-top:22px; }
 
-<nav class="main-nav">
-    <a href="{{ url_for('index') }}" class="logo">Color Vision Deficiency Detector</a>
-    <div class="nav-links">
-        <a href="{{ url_for('dashboard') }}">Dashboard</a>
-        <a href="{{ url_for('test') }}">Ishihara</a>
-        <a href="{{ url_for('d15') }}">D-15</a>
-        <a href="{{ url_for('mosaic') }}">Mosaic</a>
-        {% if session.get('user_id') %}
-            <a href="{{ url_for('reports') }}">Reports</a>
-        {% endif %}
-        <a href="{{ url_for('simulation') }}">Simulation</a>
-        <a href="{{ url_for('about') }}">About</a>
-        <button type="button" class="mode-btn">Dark Mode</button>
-        {% if session.get('user_id') %}
-        <form method="POST" action="{{ url_for('logout') }}" class="nav-logout-form">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="nav-logout-btn">Logout</button>
-        </form>
-        {% else %}
-        <a href="{{ url_for('login') }}">Login / Sign Up</a>
-        {% endif %}
-    </div>
-</nav>
+    .action-row { display:flex; gap:18px; align-items:center; flex-wrap:wrap; justify-content:center; margin-top:4px; }
+    .btn-ghost { background:transparent; border:2px solid rgba(255,255,255,0.3); color:#ddd; padding:11px 28px; font-size:15px; }
+    .btn-ghost:hover { background:rgba(255,255,255,0.08); transform:translateY(-2px); box-shadow:none; }
+    .note { font-size:12.5px; color:rgba(255,255,255,0.6); max-width:640px; line-height:1.5; }
 
+    @media(max-width:900px) {
+        .step-cards { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    }
+    @media(max-width:600px) {
+        .step-cards { grid-template-columns:1fr; }
+        .disc { width:40px; height:40px; }
+        .anchor-disc { width:44px; height:44px; }
+        .tray-box { padding:20px 12px; }
+        .seq-row { gap:8px; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
 <section class="hero d15-hero">
     <h1>Farnsworth D-15 Test</h1>
     <p class="page-subtitle" style="margin: 18px auto 40px;">Arrange the 14 colored discs into a smooth hue gradient from START to END.</p>
 
     <div class="d15-wrapper">
-
         <div class="step-cards">
             <div class="glass-panel step-card"><div class="step-n">1</div><div class="step-t"><strong>START</strong> (gold) is fixed as your reference cap.</div></div>
             <div class="glass-panel step-card"><div class="step-n">2</div><div class="step-t"><strong>Drag 14 discs</strong> into a smooth color gradient.</div></div>
@@ -101,7 +78,6 @@
         </div>
 
         <div class="note">Note: Use a calibrated display under normal lighting without tinted lenses. This is a screening tool only.</div>
-
     </div>
 </section>
 
@@ -109,12 +85,8 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" id="orderField" name="disc_order" value="">
 </form>
+{% endblock %}
 
-<div class="bubbles"><span></span><span></span><span></span><span></span><span></span><span></span></div>
-<footer class="footer">© 2026 Color Vision Deficiency Detector | Academic Project</footer>
-
-<script src="{{ url_for('static', filename='js/script.js') }}"></script>
+{% block scripts %}
 <script src="{{ url_for('static', filename='js/d15.js') }}"></script>
-
-</body>
-</html>
+{% endblock %}
