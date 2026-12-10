@@ -105,10 +105,13 @@ body::after {
   background: rgba(255, 255, 255, 0.08);
 }
 
+.nav-mobile-actions,
+.nav-drawer-close,
 .nav-toggle {
   display: none;
 }
 
+.nav-drawer-close::before,
 .nav-toggle::before {
   display: none;
 }
@@ -758,19 +761,23 @@ body.bw-mode .nav-logout-btn:hover {
 
 .inline-confirm-form {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
   flex-wrap: wrap;
-  margin-top: 8px;
+  margin-top: 14px;
 }
 
 .inline-confirm-form input[type="password"] {
-  width: 185px;
-  padding: 8px 12px;
+  width: 210px;
+  padding: 10px 14px;
   margin-top: 0;
-  font-size: 13px;
+  font-size: 13.5px;
   border-radius: 10px;
   text-align: left;
+}
+
+.mobile-nav-suffix {
+  display: none;
 }
 
 /* ================= RESPONSIVE ================= */
@@ -779,61 +786,120 @@ body.bw-mode .nav-logout-btn:hover {
   .main-nav {
     box-sizing: border-box;
     width: 100%;
-    padding: 12px 14px;
+    padding: 9px 12px;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: nowrap;
     gap: 8px;
   }
   .main-nav .logo {
     flex: 1;
     min-width: 0;
-    font-size: 13px;
-    letter-spacing: 0.3px;
-    line-height: 1.25;
+    font-size: clamp(12px, 3.6vw, 15.5px);
+    letter-spacing: 0.25px;
+    line-height: 1.2;
     text-align: left;
-    white-space: normal;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .nav-mobile-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .mobile-mode-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    font-size: 15px;
+    line-height: 1;
+    border-radius: 8px;
+    margin-left: 0;
+    flex-shrink: 0;
+  }
+  .mobile-nav-suffix {
+    display: inline;
   }
   .nav-toggle {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
     padding: 0;
-    border-radius: 10px;
+    border-radius: 8px;
     background: rgba(255, 255, 255, 0.08);
     border: 1px solid rgba(255, 255, 255, 0.2);
     color: #fff;
-    font-size: 20px;
+    font-size: 16px;
     line-height: 1;
     flex-shrink: 0;
   }
-  .nav-toggle:hover {
+  .nav-toggle:hover,
+  .nav-drawer-close:hover {
     transform: none;
     box-shadow: none;
     background: rgba(255, 255, 255, 0.14);
   }
   .nav-links {
-    display: none;
-    width: 100%;
+    position: fixed;
+    top: 0;
+    right: 0;
+    height: 100dvh;
+    width: min(215px, 66vw);
+    background: rgba(12, 24, 32, 0.97);
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 12px 12px;
+    z-index: 999;
+    box-shadow: -12px 0 36px rgba(0, 0, 0, 0.55);
+    display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 6px;
-    padding-top: 10px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    justify-content: flex-start;
+    gap: 2px;
+    box-sizing: border-box;
+    overflow-y: auto;
+    transform: translateX(105%);
+    visibility: hidden;
+    transition: transform 0.22s ease, visibility 0.22s ease;
   }
   .nav-links.is-open {
-    display: flex;
+    transform: translateX(0);
+    visibility: visible;
+  }
+  .nav-drawer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: flex-end;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    margin-bottom: 4px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #fff;
+    font-size: 15px;
+    line-height: 1;
+  }
+  .nav-links .mode-btn {
+    display: none;
   }
   .nav-links a,
-  .nav-logout-btn,
-  .mode-btn {
+  .nav-logout-btn {
     width: 100%;
-    text-align: center;
-    padding: 10px 12px;
+    text-align: left;
+    padding: 9px 12px;
     margin-left: 0;
     font-size: 14.5px;
     box-sizing: border-box;
+    border-radius: 8px;
   }
   .eyebrow {
     max-width: 100%;
@@ -924,7 +990,22 @@ body.bw-mode .nav-logout-btn:hover {
     gap: 6px 14px;
     font-size: 12.5px;
   }
+  .danger-zone {
+    padding: 20px 16px;
+  }
+  .inline-confirm-form {
+    gap: 14px;
+    margin-top: 16px;
+  }
   .inline-confirm-form input[type="password"] {
     width: 100%;
+    padding: 11px 14px;
+    box-sizing: border-box;
+  }
+  .inline-confirm-form .btn-danger-sm {
+    width: 100%;
+    padding: 11px 16px;
+    font-size: 13.5px;
+    font-weight: 600;
   }
 }

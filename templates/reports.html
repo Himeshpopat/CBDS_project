@@ -104,8 +104,11 @@
     .reports-danger-zone { max-width: 100%; margin-top: 0; }
 
     @media (max-width: 768px) {
-        .stats-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
-        .charts-row { grid-template-columns: 1fr; }
+        .stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+        .stat-card { padding: 12px 6px; border-radius: 14px; }
+        .stat-card h2 { font-size: 1.35em; }
+        .stat-card p { font-size: 11px; line-height: 1.25; margin-top: 4px; }
+        .charts-row { grid-template-columns: minmax(0, 1fr); }
         .reports-table-container, .chart-container { padding: 18px 14px; }
         .reports-table th, .reports-table td { padding: 10px 8px; font-size: 13px; }
     }

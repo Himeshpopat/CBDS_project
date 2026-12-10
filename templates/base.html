@@ -15,13 +15,17 @@
     {% block navbar %}
     <nav class="main-nav" aria-label="Primary Navigation">
         <a href="{{ url_for('index') }}" class="logo">Color Vision Deficiency Detector</a>
-        <button type="button" class="nav-toggle" aria-label="Toggle navigation menu" aria-expanded="false">☰</button>
+        <div class="nav-mobile-actions">
+            <button type="button" class="mode-btn mobile-mode-btn" aria-label="Toggle dark mode" title="Toggle Dark Mode">🌙</button>
+            <button type="button" class="nav-toggle" aria-label="Toggle navigation menu" aria-expanded="false">☰</button>
+        </div>
 
         <div class="nav-links">
+            <button type="button" class="nav-drawer-close" aria-label="Close navigation menu">✕</button>
             <a href="{{ url_for('dashboard') }}"{% if request.endpoint == 'dashboard' %} class="active-nav" aria-current="page"{% endif %}>Dashboard</a>
-            <a href="{{ url_for('test') }}"{% if request.endpoint == 'test' %} class="active-nav" aria-current="page"{% endif %}>Ishihara</a>
-            <a href="{{ url_for('d15') }}"{% if request.endpoint == 'd15' %} class="active-nav" aria-current="page"{% endif %}>D-15</a>
-            <a href="{{ url_for('mosaic') }}"{% if request.endpoint == 'mosaic' %} class="active-nav" aria-current="page"{% endif %}>Mosaic</a>
+            <a href="{{ url_for('test') }}"{% if request.endpoint == 'test' %} class="active-nav" aria-current="page"{% endif %}>Ishihara<span class="mobile-nav-suffix"> Test</span></a>
+            <a href="{{ url_for('d15') }}"{% if request.endpoint == 'd15' %} class="active-nav" aria-current="page"{% endif %}>D-15<span class="mobile-nav-suffix"> Test</span></a>
+            <a href="{{ url_for('mosaic') }}"{% if request.endpoint == 'mosaic' %} class="active-nav" aria-current="page"{% endif %}>Mosaic<span class="mobile-nav-suffix"> Test</span></a>
             {% if session.get('user_id') %}
             <a href="{{ url_for('reports') }}"{% if request.endpoint in ('reports', 'report_detail') %} class="active-nav" aria-current="page"{% endif %}>Reports</a>
             {% endif %}

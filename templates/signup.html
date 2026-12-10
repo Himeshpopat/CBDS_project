@@ -110,8 +110,12 @@
 {% block navbar %}
 <nav class="main-nav" aria-label="Primary Navigation">
     <a href="{{ url_for('index') }}" class="logo">Color Vision Deficiency Detector</a>
-    <button type="button" class="nav-toggle" aria-label="Toggle navigation menu" aria-expanded="false">☰</button>
+    <div class="nav-mobile-actions">
+        <button type="button" class="mode-btn mobile-mode-btn" aria-label="Toggle dark mode" title="Toggle Dark Mode">🌙</button>
+        <button type="button" class="nav-toggle" aria-label="Toggle navigation menu" aria-expanded="false">☰</button>
+    </div>
     <div class="nav-links">
+        <button type="button" class="nav-drawer-close" aria-label="Close navigation menu">✕</button>
         <a href="{{ url_for('index') }}">Home</a>
         <a href="{{ url_for('about') }}">About</a>
         <button type="button" class="mode-btn">Dark Mode</button>

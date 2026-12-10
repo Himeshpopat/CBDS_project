@@ -14,11 +14,21 @@ let mosaicTileState = [];
 
 document.addEventListener("DOMContentLoaded", function () {
   // ── Shared B/W mode restore & toggle buttons ──────────────────────────────
+  function syncModeIcons() {
+    const isBw = document.body.classList.contains("bw-mode");
+    document.querySelectorAll(".mobile-mode-btn").forEach(function (btn) {
+      btn.textContent = isBw ? "☀️" : "🌙";
+    });
+  }
   if (localStorage.getItem("mode") === "bw") {
     document.body.classList.add("bw-mode");
   }
+  syncModeIcons();
   document.querySelectorAll(".mode-btn").forEach(function (btn) {
-    btn.addEventListener("click", toggleBW);
+    btn.addEventListener("click", function () {
+      toggleBW();
+      syncModeIcons();
+    });
   });
 
   // ── Mobile navbar hamburger toggle ────────────────────────────────────────
@@ -44,6 +54,10 @@ document.addEventListener("DOMContentLoaded", function () {
       toggleBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
       toggleBtn.textContent = isOpen ? "✕" : "☰";
     });
+  });
+
+  document.querySelectorAll(".nav-drawer-close").forEach(function (closeBtn) {
+    closeBtn.addEventListener("click", closeAllMobileNavs);
   });
 
   document.addEventListener("click", function (e) {
