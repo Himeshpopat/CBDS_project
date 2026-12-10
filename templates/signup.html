@@ -175,23 +175,21 @@
 
     <div class="step-panel" id="step2">
         <p style="color:#ccc; font-size:14px; margin-bottom:18px;">
-            We'll send a 6-digit code to <strong id="emailDisplay" style="color:#ffc83c;"></strong>
+            Enter the 6-digit verification code sent to <strong id="emailDisplay" style="color:#ffc83c;"></strong>
         </p>
 
-        <div class="otp-row">
-            <div class="form-group">
-                <label for="s2_otp">Verification Code</label>
-                <input type="text" id="s2_otp" placeholder="Enter 6-digit code" maxlength="6"
-                        inputmode="numeric" autocomplete="one-time-code" style="text-align:center;">
-            </div>
-            <button type="button" class="otp-send-btn" id="sendOtpBtn">
-                Send Code
-            </button>
+        <div class="form-group">
+            <label for="s2_otp">Verification Code</label>
+            <input type="text" id="s2_otp" placeholder="Enter 6-digit code" maxlength="6"
+                    inputmode="numeric" autocomplete="one-time-code" style="text-align:center;">
         </div>
 
-        <div id="otpTimer" style="font-size:12px; color:#888; margin-top:6px; text-align:right; display:none;"></div>
-        <div id="step2Err" class="error-msg" style="display:none;"></div>
-        <div id="step2Ok"  class="success-msg" style="display:none;"></div>
+        <div id="otpTimer" style="font-size:12px; color:#888; margin-top:6px; text-align:center; display:none;"></div>
+        <p id="resendWrap" style="margin:6px 0 0; font-size:12.5px; color:#888; text-align:center; display:none;">
+            Didn't receive the code? <button type="button" id="sendOtpBtn" style="background:none; border:none; padding:0; color:#4facfe; font-size:12.5px; font-weight:600; text-decoration:underline; box-shadow:none; cursor:pointer;">Resend Code</button>
+        </p>
+        <div id="step2Err" class="error-msg" style="display:none; margin-top:10px;"></div>
+        <div id="step2Ok"  class="success-msg" style="display:none; margin-top:10px;"></div>
 
         <button type="button" id="verifyOtpBtn" style="margin-top:16px; width:100%;">
             Verify →

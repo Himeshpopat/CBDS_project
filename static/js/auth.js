@@ -41,21 +41,25 @@
   let countdown = null;
   function startCountdown(secs) {
     const timerEl = document.getElementById("otpTimer");
+    const resendWrap = document.getElementById("resendWrap");
     const btn = document.getElementById("sendOtpBtn");
     if (!timerEl || !btn) return;
+    if (resendWrap) resendWrap.style.display = "none";
     timerEl.style.display = "block";
+    btn.disabled = true;
     if (countdown) clearInterval(countdown);
     let remaining = secs;
-    timerEl.textContent = "Resend in " + remaining + "s";
+    timerEl.textContent = "Resend code in " + remaining + "s";
     countdown = setInterval(function () {
       remaining--;
       if (remaining <= 0) {
         clearInterval(countdown);
         timerEl.style.display = "none";
+        if (resendWrap) resendWrap.style.display = "block";
         btn.disabled = false;
         btn.textContent = "Resend Code";
       } else {
-        timerEl.textContent = "Resend in " + remaining + "s";
+        timerEl.textContent = "Resend code in " + remaining + "s";
       }
     }, 1000);
   }
@@ -117,6 +121,76 @@
       pw2El.addEventListener("input", checkMatch);
     }
 
+    function sendOtpRequest(onSuccess, onFailure) {
+      const email = (document.getElementById("s1_email").value || "").trim();
+      const err2 = document.getElementById("step2Err");
+      const ok2 = document.getElementById("step2Ok");
+      const sendBtn = document.getElementById("sendOtpBtn");
+      if (err2) err2.style.display = "none";
+      if (ok2) ok2.style.display = "none";
+      if (sendBtn) {
+        sendBtn.disabled = true;
+        sendBtn.textContent = "Sending…";
+      }
+
+      const endpoint = mode === "signup" ? "/send-otp" : "/send-reset-otp";
+      const payload = { email: email };
+      if (mode === "signup") {
+        const unameEl = document.getElementById("s1_username");
+        if (unameEl && unameEl.value.trim()) {
+          payload.username = unameEl.value.trim();
+        }
+      }
+      fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": getCsrfToken(),
+        },
+        body: JSON.stringify(payload),
+      })
+        .then(function (r) {
+          const ct = r.headers.get("content-type") || "";
+          if (!ct.includes("application/json")) {
+            throw new Error("HTTP " + r.status);
+          }
+          return r.json();
+        })
+        .then(function (data) {
+          if (data.ok) {
+            if (onSuccess) onSuccess(data);
+            if (ok2) {
+              showOk(
+                ok2,
+                data.message ||
+                  "Verification code sent. Please check your inbox."
+              );
+            }
+            startCountdown(60);
+          } else {
+            const msg = data.error || "Failed to send code. Try again.";
+            if (onFailure) onFailure(msg);
+            else if (err2) showErr(err2, msg);
+            if (sendBtn) {
+              sendBtn.disabled = false;
+              sendBtn.textContent = "Resend Code";
+            }
+          }
+        })
+        .catch(function (e) {
+          const msg =
+            e && e.message && e.message.startsWith("HTTP ")
+              ? "Server error (" + e.message + "). Please try again."
+              : "Network error. Please try again.";
+          if (onFailure) onFailure(msg);
+          else if (err2) showErr(err2, msg);
+          if (sendBtn) {
+            sendBtn.disabled = false;
+            sendBtn.textContent = "Resend Code";
+          }
+        });
+    }
+
     const toStep2Btn = document.getElementById("toStep2Btn");
     if (toStep2Btn) {
       toStep2Btn.addEventListener("click", function () {
@@ -157,7 +231,24 @@
         }
         err.style.display = "none";
         document.getElementById("emailDisplay").textContent = email;
-        setStep(2);
+
+        const origText = toStep2Btn.textContent;
+        toStep2Btn.disabled = true;
+        toStep2Btn.textContent = "Sending Code…";
+        sendOtpRequest(
+          function () {
+            toStep2Btn.disabled = false;
+            toStep2Btn.textContent = origText;
+            setStep(2);
+            const otpInput = document.getElementById("s2_otp");
+            if (otpInput) otpInput.focus();
+          },
+          function (errMsg) {
+            toStep2Btn.disabled = false;
+            toStep2Btn.textContent = origText;
+            showErr(err, errMsg);
+          }
+        );
       });
     }
 
@@ -180,60 +271,7 @@
     const sendBtn = document.getElementById("sendOtpBtn");
     if (sendBtn) {
       sendBtn.addEventListener("click", function () {
-        const email = (document.getElementById("s1_email").value || "").trim();
-        const err = document.getElementById("step2Err");
-        const ok = document.getElementById("step2Ok");
-        err.style.display = "none";
-        ok.style.display = "none";
-        sendBtn.disabled = true;
-        sendBtn.textContent = "Sending…";
-
-        const endpoint = mode === "signup" ? "/send-otp" : "/send-reset-otp";
-        const payload = { email: email };
-        if (mode === "signup") {
-          const unameEl = document.getElementById("s1_username");
-          if (unameEl && unameEl.value.trim()) {
-            payload.username = unameEl.value.trim();
-          }
-        }
-        fetch(endpoint, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-CSRFToken": getCsrfToken(),
-          },
-          body: JSON.stringify(payload),
-        })
-          .then(function (r) {
-            const ct = r.headers.get("content-type") || "";
-            if (!ct.includes("application/json")) {
-              throw new Error("HTTP " + r.status);
-            }
-            return r.json();
-          })
-          .then(function (data) {
-            if (data.ok) {
-              showOk(
-                ok,
-                data.message ||
-                  "Verification code sent. Please check your inbox."
-              );
-              startCountdown(60);
-            } else {
-              showErr(err, data.error || "Failed to send code. Try again.");
-              sendBtn.disabled = false;
-              sendBtn.textContent = "Send Code";
-            }
-          })
-          .catch(function (e) {
-            const msg =
-              e && e.message && e.message.startsWith("HTTP ")
-                ? "Server error (" + e.message + "). Please try again."
-                : "Network error. Please try again.";
-            showErr(err, msg);
-            sendBtn.disabled = false;
-            sendBtn.textContent = "Send Code";
-          });
+        sendOtpRequest(null, null);
       });
     }
 
