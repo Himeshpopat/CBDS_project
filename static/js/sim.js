@@ -163,6 +163,54 @@
       simulated.src = currentOrigUrl;
     });
 
+    const simSelectWrap = document.getElementById("simSelectWrap");
+    const simSelectBtn = document.getElementById("simSelectBtn");
+    const simSelectLabel = document.getElementById("simSelectLabel");
+    const simSelectMenu = document.getElementById("simSelectMenu");
+
+    function setVisionSelection(val) {
+      if (visionType) visionType.value = val;
+      if (simSelectMenu && simSelectLabel) {
+        simSelectMenu.querySelectorAll(".sim-select-option").forEach(function (opt) {
+          const active = opt.dataset.value === val;
+          opt.classList.toggle("is-selected", active);
+          opt.setAttribute("aria-selected", active ? "true" : "false");
+          if (active) simSelectLabel.textContent = opt.textContent;
+        });
+      }
+    }
+
+    if (simSelectWrap && simSelectBtn && simSelectMenu) {
+      simSelectBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        const isOpen = simSelectWrap.classList.toggle("is-open");
+        simSelectBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      });
+
+      simSelectMenu.querySelectorAll(".sim-select-option").forEach(function (opt) {
+        opt.addEventListener("click", function () {
+          setVisionSelection(opt.dataset.value || "normal");
+          simSelectWrap.classList.remove("is-open");
+          simSelectBtn.setAttribute("aria-expanded", "false");
+          applySimulation();
+        });
+      });
+
+      document.addEventListener("click", function (e) {
+        if (!simSelectWrap.contains(e.target)) {
+          simSelectWrap.classList.remove("is-open");
+          simSelectBtn.setAttribute("aria-expanded", "false");
+        }
+      });
+
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") {
+          simSelectWrap.classList.remove("is-open");
+          simSelectBtn.setAttribute("aria-expanded", "false");
+        }
+      });
+    }
+
     if (applyBtn) {
       applyBtn.addEventListener("click", applySimulation);
     }
@@ -173,7 +221,7 @@
 
     if (resetBtn) {
       resetBtn.addEventListener("click", function () {
-        if (visionType) visionType.value = "normal";
+        setVisionSelection("normal");
         simulated.style.filter = "none";
         revokeSimUrl();
         if (currentOrigUrl) {

@@ -179,9 +179,9 @@ body::after {
   }
 }
 
-/* Consistent 36px top spacing below navbar across ALL pages */
+/* Consistent top spacing and container width across ALL pages */
 .hero {
-  margin: 36px auto 28px;
+  margin: 32px auto 32px;
   width: min(92%, 1100px);
   padding: 0;
   background: none;
@@ -193,13 +193,13 @@ body::after {
 }
 
 .hero-landing {
-  width: min(92%, 1060px);
-  margin: 36px auto 28px;
+  width: min(92%, 1100px);
+  margin: 32px auto 32px;
 }
 
 .test-hero {
-  width: min(92%, 960px);
-  margin: 36px auto 28px;
+  width: min(92%, 1000px);
+  margin: 32px auto 32px;
 }
 
 .glass-panel {
@@ -665,19 +665,19 @@ body.bw-mode .home-action-card:hover {
 }
 
 .nav-logout-btn {
-  margin-left: 0;
-  padding: 7px 12px;
+  margin-left: 4px;
+  padding: 7px 14px;
   border-radius: 8px;
-  background: none !important;
+  background: rgba(255, 82, 82, 0.12) !important;
   background-image: none !important;
-  border: none !important;
-  color: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(255, 107, 107, 0.35) !important;
+  color: #ff6b6b !important;
   font-family: inherit;
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   box-shadow: none !important;
-  transition: color 0.2s, background 0.2s;
+  transition: color 0.2s, background 0.2s, border-color 0.2s;
 }
 
 .nav-logout-btn::before {
@@ -685,8 +685,9 @@ body.bw-mode .home-action-card:hover {
 }
 
 .nav-logout-btn:hover {
-  color: #4facfe !important;
-  background: rgba(255, 255, 255, 0.07) !important;
+  color: #ff8a80 !important;
+  background: rgba(255, 82, 82, 0.24) !important;
+  border-color: rgba(255, 107, 107, 0.6) !important;
   transform: none !important;
   box-shadow: none !important;
 }
@@ -697,16 +698,16 @@ body.bw-mode .nav-links a.active-nav {
 }
 
 body.bw-mode .nav-logout-btn {
-  background: none !important;
+  background: rgba(255, 82, 82, 0.12) !important;
   background-image: none !important;
-  border: none !important;
-  color: white !important;
+  border: 1px solid rgba(255, 138, 128, 0.4) !important;
+  color: #ff8a80 !important;
   box-shadow: none !important;
 }
 
 body.bw-mode .nav-logout-btn:hover {
-  background: rgba(255, 255, 255, 0.1) !important;
-  color: #4facfe !important;
+  background: rgba(255, 82, 82, 0.24) !important;
+  color: #ff8a80 !important;
   transform: none !important;
   box-shadow: none !important;
 }
@@ -797,18 +798,21 @@ body.bw-mode .mobile-mode-btn .icon-sun { display: block; }
     gap: 8px;
   }
   .main-nav .logo {
+    order: 2;
     flex: 1;
     min-width: 0;
-    font-size: clamp(12px, 3.6vw, 15.5px);
-    letter-spacing: 0.25px;
+    font-size: clamp(11.5px, 3.4vw, 15px);
+    letter-spacing: 0.2px;
     line-height: 1.2;
-    text-align: left;
+    text-align: right;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .nav-mobile-actions {
+    order: 1;
     display: inline-flex;
+    flex-direction: row-reverse;
     align-items: center;
     gap: 6px;
     flex-shrink: 0;
@@ -861,22 +865,23 @@ body.bw-mode .mobile-mode-btn .icon-sun { display: block; }
   .nav-links {
     position: fixed;
     top: 0;
-    right: 0;
+    left: 0;
+    right: auto;
     height: 100dvh;
-    width: min(215px, 66vw);
+    width: min(230px, 70vw);
     background: rgba(12, 24, 32, 0.97);
-    border-left: 1px solid rgba(255, 255, 255, 0.12);
+    border-right: 1px solid rgba(255, 255, 255, 0.12);
     padding: 12px 12px;
     z-index: 999;
-    box-shadow: -12px 0 36px rgba(0, 0, 0, 0.55);
+    box-shadow: 12px 0 36px rgba(0, 0, 0, 0.55);
     display: flex;
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-start;
-    gap: 2px;
+    gap: 4px;
     box-sizing: border-box;
     overflow-y: auto;
-    transform: translateX(105%);
+    transform: translateX(-105%);
     visibility: hidden;
     transition: transform 0.22s ease, visibility 0.22s ease;
   }
@@ -907,9 +912,10 @@ body.bw-mode .mobile-mode-btn .icon-sun { display: block; }
   .nav-logout-btn {
     width: 100%;
     text-align: left;
-    padding: 9px 12px;
+    padding: 11px 14px;
     margin-left: 0;
-    font-size: 14.5px;
+    font-size: 16.5px;
+    font-weight: 600;
     box-sizing: border-box;
     border-radius: 8px;
   }
@@ -925,9 +931,11 @@ body.bw-mode .mobile-mode-btn .icon-sun { display: block; }
   .hero,
   .hero-landing,
   .test-hero,
+  .about-hero,
+  .dash-hero,
   .auth-card {
-    margin: 20px auto 24px;
-    width: 92%;
+    margin: 18px auto 24px;
+    width: 94%;
     max-width: 100%;
   }
   .auth-card {

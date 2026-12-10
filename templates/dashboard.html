@@ -9,8 +9,8 @@
 {% endif %}
 <style>
     .dash-hero {
-        width: min(92%, 1080px);
-        margin: 36px auto 28px;
+        width: min(92%, 1100px);
+        margin: 32px auto 32px;
     }
 
     .dash-top-row {
@@ -101,18 +101,19 @@
 
     @media(max-width: 600px) {
         .dash-hero {
+            width: 94%;
             margin: 18px auto 24px;
         }
         .dash-top-row {
             flex-direction: column;
             align-items: center;
             text-align: center;
-            gap: 4px;
+            gap: 8px;
             margin-bottom: 22px;
         }
-        .dash-top-row .eyebrow { margin-bottom: 10px; }
-        .dash-top-row h1 { text-align: center; margin-bottom: 10px; line-height: 1.18; }
-        .dash-top-row p { margin-bottom: 16px; line-height: 1.5; }
+        .dash-top-row .eyebrow { margin-bottom: 12px; }
+        .dash-top-row h1 { text-align: center; margin-bottom: 12px; line-height: 1.2; }
+        .dash-top-row p { margin-bottom: 14px; line-height: 1.5; }
         .dashboard-grid.compact-row {
             grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 12px;

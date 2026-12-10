@@ -9,7 +9,7 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 26px;
+        gap: 18px;
     }
 
     .sim-toolbar {
@@ -41,28 +41,106 @@
         border-color: #4facfe;
     }
 
-    select {
-        appearance: none;
-        -webkit-appearance: none;
-        -moz-appearance: none;
+    .sim-select-wrap {
+        position: relative;
+        min-width: 245px;
+    }
+
+    .sim-select-trigger {
+        width: 100%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
         padding: 11px 36px;
         border-radius: 30px;
-        border: none;
+        border: 1px solid rgba(255, 255, 255, 0.2);
         font-size: 14.5px;
         font-weight: 600;
         font-family: inherit;
         color: #162a38;
-        background-color: rgba(255, 255, 255, 0.95);
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='none' stroke='%23162a38' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
-        background-repeat: no-repeat;
-        background-position: right 14px center;
-        text-align: center;
-        text-align-last: center;
+        background: rgba(255, 255, 255, 0.95);
+        background-image: none;
         cursor: pointer;
-        min-width: 245px;
+        box-shadow: none;
+        position: relative;
+        box-sizing: border-box;
     }
 
-    select option { text-align: center; }
+    .sim-select-trigger:hover {
+        transform: none;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+        background: #fff;
+    }
+
+    .sim-select-trigger svg {
+        position: absolute;
+        right: 14px;
+        top: 50%;
+        transform: translateY(-50%);
+        transition: transform 0.2s ease;
+        pointer-events: none;
+    }
+
+    .sim-select-wrap.is-open .sim-select-trigger svg {
+        transform: translateY(-50%) rotate(180deg);
+    }
+
+    .sim-select-menu {
+        display: none;
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 50%;
+        transform: translateX(-50%);
+        min-width: 100%;
+        width: max-content;
+        max-width: calc(100vw - 36px);
+        margin: 0;
+        padding: 6px;
+        list-style: none;
+        border-radius: 14px;
+        background: rgba(16, 32, 44, 0.98);
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+        z-index: 60;
+        box-sizing: border-box;
+    }
+
+    .sim-select-wrap.is-open .sim-select-menu {
+        display: block;
+    }
+
+    .sim-select-option {
+        padding: 10px 16px;
+        border-radius: 9px;
+        font-size: 14px;
+        font-weight: 500;
+        color: rgba(255, 255, 255, 0.9);
+        text-align: center;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .sim-select-option:hover,
+    .sim-select-option.is-selected {
+        background: rgba(79, 172, 254, 0.22);
+        color: #fff;
+        font-weight: 600;
+    }
+
+    body.bw-mode .sim-select-trigger {
+        background: #eee !important;
+        color: #111 !important;
+        border-color: #666 !important;
+    }
+
+    body.bw-mode .sim-select-menu {
+        background: #141414;
+        border-color: #444;
+    }
+
     .sim-btn { padding: 11px 24px; font-size: 14.5px; }
 
     .image-grid {
@@ -115,10 +193,12 @@
     .image-preview-area img[src=""] { display: none; }
 
     @media (max-width: 768px) {
+        .sim-wrapper { gap: 14px; }
         .sim-wrapper h1 {
             font-size: clamp(1.12rem, 4.7vw, 1.45rem);
             white-space: nowrap;
             letter-spacing: 0.4px;
+            margin-bottom: 0;
         }
         .image-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
         .sim-toolbar {
@@ -130,11 +210,13 @@
         }
         .upload-btn-label {
             padding: 9px 10px;
-            font-size: 12px;
+            font-size: 12.5px;
             white-space: nowrap;
             justify-content: center;
         }
-        select { min-width: 0; width: 100%; padding: 9px 24px; background-position: right 10px center; font-size: 13px !important; }
+        .sim-select-wrap { min-width: 0; width: 100%; }
+        .sim-select-trigger { padding: 9px 28px 9px 14px; font-size: 13px; }
+        .sim-select-menu { left: auto; right: 0; transform: none; }
         .sim-btn { width: 100%; padding: 10px 12px; font-size: 14px; }
         .image-box { height: 210px; padding: 14px; }
     }
@@ -154,12 +236,24 @@
             <input type="file" id="imageUpload" accept="image/*" hidden>
         </label>
 
-        <select id="visionType" aria-label="Vision deficiency type">
-            <option value="normal">Normal Vision</option>
-            <option value="protanopia">Protanopia (Red-Blind)</option>
-            <option value="deuteranopia">Deuteranopia (Green-Blind)</option>
-            <option value="tritanopia">Tritanopia (Blue-Yellow)</option>
-        </select>
+        <div class="sim-select-wrap" id="simSelectWrap">
+            <button type="button" class="sim-select-trigger" id="simSelectBtn" aria-haspopup="listbox" aria-expanded="false">
+                <span id="simSelectLabel">Normal Vision</span>
+                <svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1.5l5 5 5-5"/></svg>
+            </button>
+            <ul class="sim-select-menu" id="simSelectMenu" role="listbox" aria-label="Vision deficiency type">
+                <li class="sim-select-option is-selected" role="option" data-value="normal" aria-selected="true">Normal Vision</li>
+                <li class="sim-select-option" role="option" data-value="protanopia" aria-selected="false">Protanopia (Red-Blind)</li>
+                <li class="sim-select-option" role="option" data-value="deuteranopia" aria-selected="false">Deuteranopia (Green-Blind)</li>
+                <li class="sim-select-option" role="option" data-value="tritanopia" aria-selected="false">Tritanopia (Blue-Yellow)</li>
+            </ul>
+            <select id="visionType" aria-label="Vision deficiency type" hidden>
+                <option value="normal">Normal Vision</option>
+                <option value="protanopia">Protanopia (Red-Blind)</option>
+                <option value="deuteranopia">Deuteranopia (Green-Blind)</option>
+                <option value="tritanopia">Tritanopia (Blue-Yellow)</option>
+            </select>
+        </div>
 
         <button type="button" class="sim-btn" id="simApplyBtn">Apply</button>
         <button type="button" class="sim-btn" id="simResetBtn" style="background: transparent; border: 1.5px solid rgba(255,255,255,0.35);">Reset</button>

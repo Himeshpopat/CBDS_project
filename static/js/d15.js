@@ -23,8 +23,8 @@
 
   const MOVABLE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
   let order = [];
-  let dragSrc = null;
   let touchSel = null;
+  let activeDrag = null;
 
   function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) {
@@ -36,10 +36,54 @@
     return a;
   }
 
+  function cleanupDrag() {
+    if (!activeDrag) return;
+    if (activeDrag.ghost && activeDrag.ghost.parentNode) {
+      activeDrag.ghost.parentNode.removeChild(activeDrag.ghost);
+    }
+    if (activeDrag.srcDisc) {
+      activeDrag.srcDisc.classList.remove("dragging");
+    }
+    document.querySelectorAll(".disc.drag-over").forEach(function (el) {
+      el.classList.remove("drag-over");
+    });
+    activeDrag = null;
+  }
+
   function resetTray() {
+    cleanupDrag();
     touchSel = null;
     order = shuffle(MOVABLE.slice());
     render();
+  }
+
+  function moveDisc(fromIdx, toIdx) {
+    if (fromIdx === null || toIdx === null || fromIdx === toIdx) return;
+    const moved = order.splice(fromIdx, 1)[0];
+    order.splice(toIdx, 0, moved);
+    render();
+  }
+
+  function findDropIndex(clientX, clientY) {
+    const el = document.elementFromPoint(clientX, clientY);
+    if (el) {
+      const slot = el.closest(".seq-slot[data-idx]");
+      if (slot) return parseInt(slot.dataset.idx, 10);
+    }
+    // Fallback: find nearest movable disc horizontally/vertically within 60px
+    let bestIdx = null;
+    let bestDist = 64;
+    document.querySelectorAll(".seq-slot[data-idx]").forEach(function (slot) {
+      const r = slot.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const d = Math.hypot(clientX - cx, clientY - cy);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = parseInt(slot.dataset.idx, 10);
+      }
+    });
+    return bestIdx;
   }
 
   function render() {
@@ -67,62 +111,92 @@
       const cap = CAPS[capId];
       const slot = document.createElement("div");
       slot.className = "seq-slot";
+      slot.dataset.idx = idx;
 
       const disc = document.createElement("div");
-      disc.className = "disc";
+      disc.className = "disc" + (touchSel === idx ? " is-selected" : "");
       disc.style.background = cap.hex;
-      disc.draggable = true;
       disc.dataset.idx = idx;
 
-      disc.addEventListener("dragstart", function (e) {
-        dragSrc = idx;
-        setTimeout(function () {
-          disc.classList.add("dragging");
-        }, 0);
-        e.dataTransfer.effectAllowed = "move";
-      });
-      disc.addEventListener("dragend", function () {
-        disc.classList.remove("dragging");
-        dragSrc = null;
-      });
-      disc.addEventListener("dragover", function (e) {
+      disc.addEventListener("pointerdown", function (e) {
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
         e.preventDefault();
-        disc.classList.add("drag-over");
-      });
-      disc.addEventListener("dragleave", function () {
-        disc.classList.remove("drag-over");
-      });
-      disc.addEventListener("drop", function (e) {
-        e.preventDefault();
-        disc.classList.remove("drag-over");
-        if (dragSrc === null || dragSrc === idx) return;
-        const moved = order.splice(dragSrc, 1)[0];
-        order.splice(idx, 0, moved);
-        dragSrc = null;
-        render();
+        cleanupDrag();
+        activeDrag = {
+          srcIdx: idx,
+          srcDisc: disc,
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          hasMoved: false,
+          ghost: null,
+          color: cap.hex,
+        };
+        try {
+          disc.setPointerCapture(e.pointerId);
+        } catch (err) {
+          // Ignore capture errors on synthetic events
+        }
       });
 
-      disc.addEventListener(
-        "touchstart",
-        function (e) {
-          e.preventDefault();
+      disc.addEventListener("pointermove", function (e) {
+        if (!activeDrag || activeDrag.pointerId !== e.pointerId) return;
+        const dist = Math.hypot(e.clientX - activeDrag.startX, e.clientY - activeDrag.startY);
+        if (!activeDrag.hasMoved && dist > 6) {
+          activeDrag.hasMoved = true;
+          touchSel = null;
+          disc.classList.remove("is-selected");
+          disc.classList.add("dragging");
+          const ghost = document.createElement("div");
+          ghost.className = "disc-drag-ghost";
+          ghost.style.background = activeDrag.color;
+          document.body.appendChild(ghost);
+          activeDrag.ghost = ghost;
+        }
+        if (activeDrag.hasMoved && activeDrag.ghost) {
+          activeDrag.ghost.style.left = e.clientX + "px";
+          activeDrag.ghost.style.top = e.clientY + "px";
+          const overIdx = findDropIndex(e.clientX, e.clientY);
+          document.querySelectorAll(".disc.drag-over").forEach(function (el) {
+            el.classList.remove("drag-over");
+          });
+          if (overIdx !== null && overIdx !== activeDrag.srcIdx) {
+            const targetDisc = row.querySelector('.disc[data-idx="' + overIdx + '"]');
+            if (targetDisc) targetDisc.classList.add("drag-over");
+          }
+        }
+      });
+
+      disc.addEventListener("pointerup", function (e) {
+        if (!activeDrag || activeDrag.pointerId !== e.pointerId) return;
+        const wasMoved = activeDrag.hasMoved;
+        const srcIdx = activeDrag.srcIdx;
+        cleanupDrag();
+
+        if (wasMoved) {
+          const dropIdx = findDropIndex(e.clientX, e.clientY);
+          if (dropIdx !== null && dropIdx !== srcIdx) {
+            moveDisc(srcIdx, dropIdx);
+          }
+        } else {
+          // Tap-to-select / tap-to-swap fallback
           if (touchSel === null) {
             touchSel = idx;
-            disc.style.border = "3px solid #ffc83c";
-            disc.style.transform = "translateY(-6px) scale(1.15)";
+            render();
           } else if (touchSel === idx) {
             touchSel = null;
             render();
           } else {
-            const moved = order.splice(touchSel, 1)[0];
-            const dest = idx > touchSel ? idx - 1 : idx;
-            order.splice(dest, 0, moved);
+            const sel = touchSel;
             touchSel = null;
-            render();
+            moveDisc(sel, idx);
           }
-        },
-        { passive: false }
-      );
+        }
+      });
+
+      disc.addEventListener("pointercancel", function () {
+        cleanupDrag();
+      });
 
       const pos = document.createElement("div");
       pos.className = "disc-pos";
@@ -142,7 +216,7 @@
       });
       hint.textContent = correct
         ? "✓ Looks great! Click Submit when ready."
-        : "Drag any disc left or right to reorder · On mobile: tap a disc, then tap where to move it";
+        : "Drag any disc left or right to reorder (or tap a disc, then tap its destination).";
     }
   }
 

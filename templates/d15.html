@@ -6,8 +6,8 @@
 {% block head_extra %}
 <style>
     .d15-hero {
-        width: min(94%, 1120px);
-        margin: 36px auto 36px;
+        width: min(92%, 1100px);
+        margin: 32px auto 32px;
     }
 
     .d15-wrapper { display:flex; flex-direction:column; align-items:center; gap:32px; width:100%; }
@@ -27,10 +27,12 @@
     .anchor-disc { width:52px; height:52px; border-radius:50%; border:3px solid #ffc83c; box-shadow:0 0 0 3px rgba(255,200,60,0.25), 0 4px 14px rgba(0,0,0,0.5); flex-shrink:0; }
     .anchor-label { font-size:11px; color:#ffc83c; margin-top:8px; font-weight:600; }
 
-    .disc { width:48px; height:48px; border-radius:50%; cursor:grab; border:3px solid rgba(255,255,255,0.25); box-shadow:0 4px 12px rgba(0,0,0,0.4); transition:transform .15s, border-color .15s; flex-shrink:0; }
+    .disc { width:48px; height:48px; border-radius:50%; cursor:grab; border:3px solid rgba(255,255,255,0.25); box-shadow:0 4px 12px rgba(0,0,0,0.4); transition:transform .15s, border-color .15s; flex-shrink:0; touch-action:none; user-select:none; -webkit-user-select:none; }
     .disc:hover { transform:translateY(-5px) scale(1.1); border-color:rgba(255,255,255,0.7); }
-    .disc.dragging { opacity:0.3; cursor:grabbing; }
-    .disc.drag-over { border-color:#4facfe; transform:translateY(-6px) scale(1.12); }
+    .disc.dragging { opacity:0.25; cursor:grabbing; transform:scale(0.95); }
+    .disc.drag-over { border-color:#4facfe; transform:translateY(-6px) scale(1.12); box-shadow:0 0 0 3px rgba(79,172,254,0.35), 0 6px 16px rgba(0,0,0,0.5); }
+    .disc.is-selected { border-color:#ffc83c; transform:translateY(-6px) scale(1.14); box-shadow:0 0 0 3px rgba(255,200,60,0.35), 0 6px 16px rgba(0,0,0,0.5); }
+    .disc-drag-ghost { position:fixed; pointer-events:none; z-index:9999; width:50px; height:50px; border-radius:50%; border:3px solid #fff; box-shadow:0 12px 28px rgba(0,0,0,0.6); transform:translate(-50%, -50%) scale(1.14); }
     .disc-pos { font-size:11px; color:rgba(255,255,255,0.45); margin-top:8px; font-weight:600; }
 
     .hint { font-size:13.5px; color:#aaa; margin-top:22px; }

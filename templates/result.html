@@ -180,7 +180,7 @@
                 <tbody>
                     {% for a in d.answers %}
                     <tr>
-                        <td>Plate #{{ a.plateId if a.plateId is defined else loop.index }} ({{ a.question }})</td>
+                        <td style="white-space: nowrap; font-weight: 600;">Plate #{{ a.plateId if a.plateId is defined else loop.index }}</td>
                         <td>{{ a.userAnswer or '—' }}</td>
                         <td>{{ a.correctAnswer }}</td>
                         <td>
