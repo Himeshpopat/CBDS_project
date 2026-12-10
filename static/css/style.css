@@ -31,6 +31,27 @@ body {
   outline-offset: 2px;
 }
 
+.skip-link {
+  position: fixed;
+  top: -120px;
+  left: 16px;
+  z-index: 2000;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #ffc83c;
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: none;
+  border: 2px solid #4facfe;
+  transition: top 0.15s ease;
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  top: 14px;
+}
+
 body::before,
 body::after {
   content: "";

@@ -981,7 +981,7 @@ def _classify_modality_finding(test_type: str, diagnosis: str, rdata: dict) -> d
         if ca in {"Protan", "Deutan", "Tritan"}:
             axis = ca
 
-    if "severe" in dlow or "protanopia" in dlow or "deuteranopia" in dlow or "tritanopia" in dlow:
+    if "severe" in dlow or "strong" in dlow or "protanopia" in dlow or "deuteranopia" in dlow or "tritanopia" in dlow:
         tier = "severe"
     elif "significant" in dlow or "moderate" in dlow or "anomaly" in dlow:
         tier = "moderate"
@@ -1284,11 +1284,11 @@ ISHIHARA_PLATES = [
     {
         "id": 4,
         "image": "plate4.png",
-        "type": "transformation",
-        "normal_answer": "5",
-        "protan_answer": "2",
-        "deutan_answer": "2",
-        "description": "5",
+        "type": "vanishing",
+        "normal_answer": "2",
+        "protan_answer": "",
+        "deutan_answer": "",
+        "description": "2",
     },
     {
         "id": 5,
@@ -1478,9 +1478,14 @@ def build_ishihara_diagnosis(
     total: int,
     scored_answers: list = None,
 ) -> str:
-    """Produce a clinically-graded diagnosis from aggregated plate scores."""
+    """Produce a clinically responsible screening finding from aggregated plate scores."""
     if total <= 0:
         return "Insufficient data to determine result."
+
+    if scored_answers:
+        for ans in scored_answers:
+            if ans.get("type") == "control" and ans.get("result") != "normal":
+                return "Test Inconclusive (Control Plate #1 Missed — Verify Display & Viewing Conditions)"
 
     normal_pct = normal_score / total
     cb_score = (
@@ -1493,10 +1498,10 @@ def build_ishihara_diagnosis(
 
     if normal_pct >= 0.70:
         if protan_score > 0 and protan_score > deutan_score:
-            return "Mild Protanomaly (Weak Red Sensitivity)"
+            return "Mild Protan Screening Signal (Weak Red Sensitivity)"
         if deutan_score > 0 and deutan_score > protan_score:
-            return "Mild Deuteranomaly (Weak Green Sensitivity)"
-        return "Mild Color Vision Deficiency (Axis Unclear)"
+            return "Mild Deutan Screening Signal (Weak Green Sensitivity)"
+        return "Mild Color Vision Screening Signal (Axis Unclear)"
 
     protan_dominant = protan_score > deutan_score
     deutan_dominant = deutan_score > protan_score
@@ -1505,16 +1510,16 @@ def build_ishihara_diagnosis(
 
     if protan_dominant:
         if protan_pct >= 0.20:
-            return "Protanopia (Severe Red-Green Deficiency — Red Blind)"
-        return "Protanomaly (Moderate Red-Green Deficiency — Red Weak)"
+            return "Protan Screening Signal (Strong Red-Green Pattern)"
+        return "Protan Screening Signal (Moderate Red-Green Pattern)"
 
     if deutan_dominant:
         if deutan_pct >= 0.20:
-            return "Deuteranopia (Severe Red-Green Deficiency — Green Blind)"
-        return "Deuteranomaly (Moderate Red-Green Deficiency — Green Weak)"
+            return "Deutan Screening Signal (Strong Red-Green Pattern)"
+        return "Deutan Screening Signal (Moderate Red-Green Pattern)"
 
     if cb_score > 0 or (normal_pct < 0.50):
-        return "Red-Green Color Vision Deficiency (Axis Unclear)"
+        return "Red-Green Color Vision Screening Signal (Axis Unclear)"
 
     return "Possible Color Vision Deficiency (Borderline Result)"
 
@@ -1757,7 +1762,7 @@ def _score_mosaic_plate(plate: dict, tile_records: list) -> dict:
 
 
 def diagnose_mosaic(summary: dict) -> str:
-    """Produce a diagnosis string from aggregated mosaic scores."""
+    """Produce a screening finding from aggregated mosaic scores."""
     ctrl_acc = summary.get("control_accuracy", 1.0)
     if ctrl_acc < 0.5:
         return "Test Inconclusive (Control Plate Accuracy Below Threshold)"
@@ -1766,19 +1771,23 @@ def diagnose_mosaic(summary: dict) -> str:
     trit_err = summary.get("total_tritan_errors", 0)
     total_tiles = summary.get("total_tiles", 1)
 
-    rg_rate = rg_err / total_tiles
-    trit_rate = trit_err / total_tiles
+    # Confusion errors only occur between the 2 target confusion groups (half of plate tiles)
+    rg_confusion_tiles = max(1, (summary.get("rg_total") or total_tiles) / 2)
+    by_confusion_tiles = max(1, (summary.get("by_total") or total_tiles) / 2)
 
-    if rg_rate >= 0.20 and trit_rate >= 0.20:
-        return "General Color Vision Deficiency (Multiple Axes Affected)"
-    if rg_rate >= 0.25:
-        return "Significant Red-Green Color Vision Deficiency (Protan or Deutan)"
-    if rg_rate >= 0.12:
-        return "Mild Red-Green Color Vision Deficiency"
-    if trit_rate >= 0.25:
-        return "Significant Blue-Yellow Color Vision Deficiency (Tritanopia or Tritanomaly)"
-    if trit_rate >= 0.12:
-        return "Mild Blue-Yellow Color Vision Deficiency"
+    rg_rate = rg_err / rg_confusion_tiles
+    trit_rate = trit_err / by_confusion_tiles
+
+    if rg_rate >= 0.25 and trit_rate >= 0.25:
+        return "General Color Vision Screening Signal (Multiple Axes Affected)"
+    if rg_rate >= 0.30:
+        return "Significant Red-Green Screening Signal (Protan or Deutan)"
+    if rg_rate >= 0.15:
+        return "Mild Red-Green Screening Signal"
+    if trit_rate >= 0.30:
+        return "Significant Blue-Yellow Screening Signal (Tritan Axis)"
+    if trit_rate >= 0.15:
+        return "Mild Blue-Yellow Screening Signal"
     return "Normal Color Vision"
 
 
@@ -2715,32 +2724,34 @@ def delete_account():
 # Ishihara test
 @app.route("/test")
 def test():
-    """Select 10 random plates from the 15-plate bank without exposing answers."""
+    """Select 10 plates: control Plate 1 first, then 9 randomized screening/diagnostic plates."""
     TARGET = 10
     rng = secrets.SystemRandom()
 
+    control_plates = [p for p in ISHIHARA_PLATES if p["type"] == "control"]
     diagnostic_plates = [p for p in ISHIHARA_PLATES if p["type"] == "diagnostic"]
     transformation_plates = [
         p for p in ISHIHARA_PLATES if p["type"] == "transformation"
     ]
     vanishing_plates = [p for p in ISHIHARA_PLATES if p["type"] == "vanishing"]
 
-    selected = list(diagnostic_plates)
+    rest = list(diagnostic_plates)
     transform_pick = rng.sample(
         transformation_plates, min(2, len(transformation_plates))
     )
-    selected.extend(transform_pick)
+    rest.extend(transform_pick)
 
     remaining_pool = [
         p for p in transformation_plates if p not in transform_pick
     ] + vanishing_plates
-    remaining_needed = TARGET - len(selected)
+    remaining_needed = (TARGET - len(control_plates)) - len(rest)
     if remaining_needed > 0:
-        selected.extend(
+        rest.extend(
             rng.sample(remaining_pool, min(remaining_needed, len(remaining_pool)))
         )
 
-    rng.shuffle(selected)
+    rng.shuffle(rest)
+    selected = list(control_plates) + rest
 
     client_plates = [
         {
@@ -2803,6 +2814,7 @@ def ishihara_submit():
         scored_answers.append(
             {
                 "plateId": plate_id,
+                "type": plate["type"],
                 "question": plate.get("description", f"Plate {plate_id}"),
                 "userAnswer": user_answer,
                 "correctAnswer": plate["normal_answer"] or "(nothing)",

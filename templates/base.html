@@ -12,6 +12,7 @@
 </head>
 
 <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     {% block navbar %}
     <nav class="main-nav" aria-label="Primary Navigation">
         <a href="{{ url_for('index') }}" class="logo">Color Vision Deficiency Detector</a>
@@ -25,12 +26,17 @@
 
         <div class="nav-links">
             <button type="button" class="nav-drawer-close" aria-label="Close navigation menu">✕</button>
+            {% if minimal_nav|default(false) %}
+            <a href="{{ url_for('index') }}">Home</a>
+            <a href="{{ url_for('about') }}">About</a>
+            <button type="button" class="mode-btn">Dark Mode</button>
+            {% else %}
             <a href="{{ url_for('dashboard') }}"{% if request.endpoint == 'dashboard' %} class="active-nav" aria-current="page"{% endif %}>Dashboard</a>
             <a href="{{ url_for('test') }}"{% if request.endpoint == 'test' %} class="active-nav" aria-current="page"{% endif %}>Ishihara<span class="mobile-nav-suffix"> Test</span></a>
             <a href="{{ url_for('d15') }}"{% if request.endpoint == 'd15' %} class="active-nav" aria-current="page"{% endif %}>D-15<span class="mobile-nav-suffix"> Test</span></a>
             <a href="{{ url_for('mosaic') }}"{% if request.endpoint == 'mosaic' %} class="active-nav" aria-current="page"{% endif %}>Mosaic<span class="mobile-nav-suffix"> Test</span></a>
             {% if session.get('user_id') %}
-            <a href="{{ url_for('reports') }}"{% if request.endpoint in ('reports', 'report_detail') %} class="active-nav" aria-current="page"{% endif %}>Reports</a>
+            <a href="{{ url_for('reports') }}"{% if request.endpoint in ('reports', 'report_detail', 'unified_report') %} class="active-nav" aria-current="page"{% endif %}>Reports</a>
             {% endif %}
             <a href="{{ url_for('simulation') }}"{% if request.endpoint == 'simulation' %} class="active-nav" aria-current="page"{% endif %}>Simulation</a>
             <a href="{{ url_for('about') }}"{% if request.endpoint == 'about' %} class="active-nav" aria-current="page"{% endif %}>About</a>
@@ -43,11 +49,14 @@
             {% else %}
             <a href="{{ url_for('login') }}"{% if request.endpoint in ('login', 'signup', 'forgot_password') %} class="active-nav" aria-current="page"{% endif %}>Login / Sign Up</a>
             {% endif %}
+            {% endif %}
         </div>
     </nav>
     {% endblock %}
 
-    {% block content %}{% endblock %}
+    <main id="main-content" tabindex="-1">
+        {% block content %}{% endblock %}
+    </main>
 
     {% block bubbles %}
     <div class="bubbles" aria-hidden="true">

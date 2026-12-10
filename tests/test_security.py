@@ -945,3 +945,44 @@ def test_unified_report_pdf_and_personalized_simulator(client):
     assert b"simSeverityRange" in sim.data
     assert b"sim-preset-data" in sim.data
     assert b"Apply My Profile" in sim.data
+
+
+def test_medical_scoring_plate4_control_and_mosaic_thresholds(client):
+    # 1. Plate 4 is vanishing "2"
+    plate4 = next(p for p in app_module.ISHIHARA_PLATES if p["id"] == 4)
+    assert plate4["type"] == "vanishing"
+    assert plate4["normal_answer"] == "2"
+    assert app_module._score_plate(plate4, "2")["result"] == "normal"
+    assert app_module._score_plate(plate4, "0")["result"] == "colorblind"
+
+    # 2. Control Plate #1 missed -> Inconclusive Ishihara result
+    t_csrf = _extract_csrf(client.get("/test").data)
+    missed_ctrl = [{"plateId": 1, "userAnswer": "0"}] + [
+        {"plateId": p["id"], "userAnswer": p["normal_answer"]}
+        for p in app_module.ISHIHARA_PLATES[1:10]
+    ]
+    res_inc = client.post(
+        "/ishihara-submit",
+        data={"csrf_token": t_csrf, "answersJson": json.dumps(missed_ctrl)},
+        follow_redirects=True,
+    )
+    assert res_inc.status_code == 200
+    assert b"Test Inconclusive" in res_inc.data
+
+    # 3. Mosaic significant & general thresholds are now reachable
+    assert "Significant Red-Green" in app_module.diagnose_mosaic(
+        {"control_accuracy": 1.0, "total_rg_errors": 6, "total_tritan_errors": 0, "total_tiles": 108, "rg_total": 36, "by_total": 36}
+    )
+    assert "Significant Blue-Yellow" in app_module.diagnose_mosaic(
+        {"control_accuracy": 1.0, "total_rg_errors": 0, "total_tritan_errors": 6, "total_tiles": 108, "rg_total": 36, "by_total": 36}
+    )
+    assert "Multiple Axes Affected" in app_module.diagnose_mosaic(
+        {"control_accuracy": 1.0, "total_rg_errors": 5, "total_tritan_errors": 5, "total_tiles": 108, "rg_total": 36, "by_total": 36}
+    )
+
+    # 4. Accessibility landmarks present across pages
+    for path in ("/", "/login", "/test", "/d15", "/mosaic", "/simulation", "/reports"):
+        page = client.get(path)
+        assert page.status_code == 200
+        assert b'id="main-content"' in page.data
+        assert b"skip-link" in page.data
