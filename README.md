@@ -160,7 +160,9 @@ flowchart TD
 
 ```text
 CBDS/
-├── app.py                   # Flask app, routes, clinical scoring, unified profile, OTP, DB, PDF & gzip/security
+├── app.py                   # Flask routes, auth/OTP flows, SQLite persistence, security & gzip
+├── scoring.py               # Clinical scoring (Ishihara, D-15, Mosaic), Display Readiness & Unified Profile
+├── pdf_reports.py           # In-memory ReportLab clinical PDF generator
 ├── Procfile                 # Production Gunicorn start command
 ├── requirements.txt         # Pinned Python dependencies
 ├── queries.sql              # Reference SQL queries & view definition

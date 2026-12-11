@@ -145,6 +145,7 @@ body.bw-mode .main-nav .logo {
 
 .nav-mobile-actions,
 .nav-drawer-close,
+.nav-drawer-header,
 .nav-toggle {
   display: none;
 }
@@ -867,12 +868,21 @@ body.bw-mode .nav-logout-btn:hover {
   text-align: left;
 }
 
-.mobile-mode-btn .icon-sun,
-body.bw-mode .mobile-mode-btn .icon-sun {
+.mobile-mode-btn .icon-moon {
+  color: #ffc83c;
+  fill: rgba(255, 200, 60, 0.22);
+}
+
+.mobile-mode-btn .icon-sun {
   display: none;
+  color: #fde047;
 }
 
 body.bw-mode .mobile-mode-btn .icon-moon {
+  display: none;
+}
+
+body.bw-mode .mobile-mode-btn .icon-sun {
   display: block;
 }
 
@@ -1153,23 +1163,67 @@ body.bw-mode .mobile-mode-btn .icon-moon {
     border-top: 1px solid rgba(255, 255, 255, 0.1);
   }
 
+  .nav-drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 8px;
+    margin-bottom: 10px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .nav-drawer-user {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .nav-drawer-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, rgba(79, 172, 254, 0.28), rgba(56, 249, 215, 0.2));
+    border: 1.5px solid rgba(79, 172, 254, 0.5);
+    color: #f1f5f9;
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .nav-drawer-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: 0.15px;
+    color: #f1f5f9;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .nav-links {
     position: fixed;
     top: 0;
     left: 0;
     right: auto;
     height: 100dvh;
-    width: min(230px, 70vw);
+    width: min(230px, 68vw);
     background: rgba(12, 24, 32, 0.97);
     border-right: 1px solid rgba(255, 255, 255, 0.12);
-    padding: 12px 12px;
+    padding: 12px 10px;
     z-index: 999;
     box-shadow: 12px 0 36px rgba(0, 0, 0, 0.55);
     display: flex;
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-start;
-    gap: 4px;
+    gap: 3px;
     box-sizing: border-box;
     overflow-y: auto;
     transform: translateX(-105%);
@@ -1186,17 +1240,17 @@ body.bw-mode .mobile-mode-btn .icon-moon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    align-self: flex-end;
-    width: 30px;
-    height: 30px;
+    width: 24px;
+    height: 24px;
     padding: 0;
-    margin-bottom: 4px;
-    border-radius: 8px;
+    margin: 0;
+    border-radius: 6px;
     background: rgba(255, 255, 255, 0.08);
     border: 1px solid rgba(255, 255, 255, 0.18);
     color: #fff;
-    font-size: 15px;
+    font-size: 12px;
     line-height: 1;
+    flex-shrink: 0;
   }
 
   .nav-links .mode-btn {

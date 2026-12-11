@@ -25,7 +25,13 @@
         </div>
 
         <div class="nav-links">
-            <button type="button" class="nav-drawer-close" aria-label="Close navigation menu">✕</button>
+            <div class="nav-drawer-header">
+                <div class="nav-drawer-user">
+                    <span class="nav-drawer-avatar" aria-hidden="true">{{ session['user_name'][0]|upper if session.get('user_id') and session.get('user_name') else 'G' }}</span>
+                    <span class="nav-drawer-title">{% if session.get('user_id') %}@{{ session.get('user_name') }}{% else %}Guest{% endif %}</span>
+                </div>
+                <button type="button" class="nav-drawer-close" aria-label="Close navigation menu">✕</button>
+            </div>
             {% if minimal_nav|default(false) %}
             <a href="{{ url_for('index') }}">Home</a>
             <a href="{{ url_for('about') }}">About</a>
