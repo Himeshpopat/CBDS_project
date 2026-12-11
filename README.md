@@ -1,48 +1,144 @@
-# Color Vision Deficiency Detector (CBDS)
+<div align="center">
 
-A security-hardened Flask web application for screening **Color Vision Deficiency (CVD)** using three complementary color-vision tests, a live image simulator, interactive analytics, and downloadable clinical-style PDF reports.
+# Color Vision Deficiency Detector (CVDD)
 
-**Live App:** [color-blindness-app.onrender.com](https://color-blindness-app.onrender.com)  
-**Security Documentation:** [SECURITY.md](SECURITY.md)
+**A security-hardened, hospital-inspired color vision screening, cross-test synthesis, and browser-local assistive simulation platform built with Flask, Vanilla JS, Canvas, and ReportLab.**
 
-> **Medical Disclaimer:** This application is an educational and awareness screening tool. It is **not** a substitute for professional ophthalmic or clinical diagnosis.
+[![Live Demo](https://img.shields.io/badge/Live%20App-Render-4facfe?style=for-the-badge&logo=render&logoColor=white)](https://color-blindness-app.onrender.com)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![Flask](https://img.shields.io/badge/Flask-3.1.3-000000?style=for-the-badge&logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
+[![Tests](https://img.shields.io/badge/Pytest-23%2F23%20Passing-2ea44f?style=for-the-badge&logo=pytest&logoColor=white)](tests/test_security.py)
+[![Security](https://img.shields.io/badge/Bandit-0%20Issues-ff512f?style=for-the-badge&logo=owasp&logoColor=white)](SECURITY.md)
 
----
+<br/>
 
-## Features
+| Ishihara Plate Screening | Farnsworth D-15 Arrangement | Mosaic Hue Grouping |
+| :---: | :---: | :---: |
+| <img src="static/images/plate1.png" width="120" alt="Ishihara Control Plate"/> | <img src="static/images/wheel.png" width="110" alt="Farnsworth D-15 Color Wheel"/> | <img src="static/images/color-box.png" width="110" alt="Mosaic Color Grid"/> |
 
-### 1. Three Color Vision Screening Tests
-- **Ishihara Plate Test (`/test`):** Selects 10 randomized plates from a 15-plate bank (diagnostic, transformation, and vanishing plates) and scores responses strictly on the server to screen for normal vision, Protanopia/Protanomaly (red weakness), and Deuteranopia/Deuteranomaly (green weakness).
-- **Farnsworth D-15 Arrangement Test (`/d15`):** Interactive drag-and-drop (and mobile tap-to-swap) 16-cap hue arrangement test. Scores total error and confusion-axis crossings (Protan, Deutan, Tritan) using Bowman / Vingrys & King-Smith rules and renders an HTML5 Canvas polar arrangement diagram.
-- **Mosaic Color Test (`/mosaic`):** 3-round, 6×6 (36-tile) color-grouping challenge across Control, Red-Green, and Blue-Yellow plates with server-side ground-truth scoring.
+</div>
 
-### 2. Color Vision Deficiency Simulator (`/simulation`)
-- Upload any image locally in the browser (never uploaded to the server) and preview approximate **Normal Vision**, **Protanopia**, and **Deuteranopia** filters side by side.
-
-### 3. Analytics, History & PDF Reports
-- **Dashboard (`/dashboard`):** Displays global screening statistics (Chart.js doughnut chart) for guests and recent personal test history for signed-in users.
-- **Reports & Analytics (`/reports`, `/report/<id>`):** Full test history table, diagnosis distribution pie chart, tests-over-time bar chart, and per-test breakdowns.
-- **PDF Export (`/download-ishihara-report`, `/download-report`, `/download-mosaic-report`):** Generates in-memory PDF reports via ReportLab containing patient details, diagnosis summary, and plate/cap/round tables.
-- **Guest Test Adoption:** Guests who complete a test can log in or sign up afterward to automatically attach their guest screening result to their account and download the PDF.
-
-### 4. Account Management & Privacy Controls
-- **3-Step Email OTP Signup (`/signup`) & Password Reset (`/forgot-password`):** Verified via 6-digit one-time codes sent through **Brevo HTTPS API** (or SMTP fallback).
-- **User Data Ownership:** Signed-in users can delete individual test results (`/reports/<id>/delete`) or permanently delete their account and all stored screening data (`/account/delete`) with password and CSRF confirmation.
-- **Dark / B&W UI Toggle:** Built-in UI contrast toggle that preserves test plate and disc colors.
+> **Medical Disclaimer:** This application is an educational and awareness screening tool designed for preliminary self-assessment. Consumer displays are not hardware-calibrated; results are **not** a clinical diagnosis or a substitute for evaluation by a licensed optometrist or ophthalmologist.
 
 ---
 
-## Security Architecture
+## Table of Contents
 
-This application is hardened against OWASP Top 10 and ASVS Level 1–2 threats (see [SECURITY.md](SECURITY.md) for full details and accepted risks):
+- [Key Capabilities](#key-capabilities)
+- [System Architecture](#system-architecture)
+- [End-to-End Screening Workflow](#end-to-end-screening-workflow)
+- [Algorithms & Clinical Methodology](#algorithms--clinical-methodology)
+- [Performance & Security Engineering](#performance--security-engineering)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [Local Setup & Configuration](#local-setup--configuration)
+- [Deploying to Render](#deploying-to-render)
+- [Testing & Verification](#testing--verification)
+- [Limitations & References](#limitations--references)
 
-- **Environment-Managed Secrets:** `SECRET_KEY` and email credentials are loaded from environment variables with fail-fast startup checks.
-- **Server-Side HMAC OTPs:** 6-digit OTPs are generated with `secrets.randbelow`, stored only as HMAC-SHA256 digests in SQLite (`otp_codes`), verified in constant time (`hmac.compare_digest`), never stored in cookies, expire in 10 minutes, lock after 5 wrong attempts, enforce a 60-second cooldown and hourly cap, and auto-purge expired records.
-- **CSRF & Session Security:** `Flask-WTF` `CSRFProtect` on all `POST` forms and `fetch` JSON requests (`X-CSRFToken`), `POST`-only `/logout`, `session.clear()` on login/logout, `HttpOnly` / `SameSite=Lax` / `Secure` (production) cookies, 2-hour sliding idle timeout, and `session_version` invalidation across active sessions on password reset.
-- **Access Control (No IDOR):** `/report/<id>`, PDF downloads, and report deletion enforce ownership against the signed-in user (or active guest session) and return `404` for unauthorized IDs.
-- **Rate Limiting & Brute-Force Protection:** `Flask-Limiter` limits auth, OTP, and PDF routes alongside SQLite-backed per-account and per-IP progressive login lockouts.
-- **Strict Security Headers & CSP:** `Content-Security-Policy` with zero `'unsafe-inline'` scripts (`script-src 'self' https://cdn.jsdelivr.net`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS in production, and `Cache-Control: no-store` on sensitive routes.
-- **Server-Side Scoring & Parameterized SQL:** All test answers are validated and scored server-side; all SQLite queries are parameterized with `PRAGMA foreign_keys = ON` and `ON DELETE CASCADE`.
+---
+
+## Key Capabilities
+
+### 1. Pre-Test Display Readiness (`DR`)
+- Embedded inline across **Ishihara**, **Farnsworth D-15**, and **Mosaic** tests.
+- Evaluates **4 dark luminance steps** (`#0a0a0a` to `#464646`) and **4 light luminance steps** (`#c8c8c8` to `#ffffff`) alongside warm-filter / Night Shift / tinted-lens and room-lighting self-checks.
+- Captures passive browser gamut (`p3` / `srgb`) and UI accessibility mode (`bw-mode`) telemetry, persisting across the session via `sessionStorage` and recording `Optimal (User-Verified)`, `Suboptimal (Conditions Flagged)`, or `Unverified` onto saved reports and PDFs.
+
+### 2. Multi-Modality Screening Suite
+- **Ishihara Plate Test (`/test`):** Administers Control Plate #1 (`12`) first to verify visual comprehension, followed by 9 randomized plates from a 15-plate bank (diagnostic, transformation, and vanishing plates). Strictly server-scored (`_score_plate`, `build_ishihara_diagnosis`).
+- **Farnsworth D-15 Arrangement (`/d15`):** Interactive 14-cap double-anchored web adaptation with unified **Pointer Events** drag-and-drop (mouse, trackpad, and mobile touch) plus tap-to-swap accessibility fallback. Computes Total Error Score (`_step_error`), Protan/Deutan/Tritan confusion-axis crossings (`_count_crossings`), and renders a HiDPI Canvas polar diagram.
+- **Mosaic Color Test (`/mosaic`):** 3 rounds × 36 tiles (Control, Red-Green, Blue-Yellow) with control-plate gating (`< 50%` accuracy flagged inconclusive) and confusion-tile normalized scoring (`diagnose_mosaic`).
+
+### 3. Unified Cross-Test Profile & Clinical PDFs (`/unified-report`, `/reports`)
+- **Cross-Test Synthesis (`build_unified_profile`):** Combines the latest Ishihara, D-15, and Mosaic results into a unified screening profile for both logged-in users and active guest sessions.
+- **Clinical Edge-Case Intelligence:** Tracks incomplete batteries (`X / 3 Modalities`), excludes inconclusive submissions from axis synthesis, flags conflicting axes, and explains expected clinical splits (e.g., Ishihara Red-Green positive with passed D-15 indicating mild anomalous trichromacy).
+- **Hospital-Style PDF Exports:** Generates in-memory ReportLab PDFs for individual tests (`/download-ishihara-report`, `/download-report`, `/download-mosaic-report`) and the composite report (`/download-unified-report`).
+
+### 4. Personalized Browser-Local Simulator (`PS` — `/simulation`)
+- Processes uploaded images **100% locally in browser `<canvas>`** memory (zero server uploads).
+- Implements **Machado et al. (2009)** linear-sRGB LMS dichromacy matrices with precomputed gamma LUTs and continuous **Severity Interpolation (`0%–100%`)**.
+- Includes a 1-click **"Apply My Profile"** preset derived from the user's Unified Screening Profile, with real-time `requestAnimationFrame` slider updates and reused TypedArray buffers.
+
+### 5. Analytics, Accounts & Privacy Controls
+- **Zero-Dependency HiDPI Canvas Charts (`charts.js`):** Interactive doughnut and timeline charts on `/about` (global stats) and `/reports` (personal analytics).
+- **Frictionless 3-Step OTP Auth (`/signup`, `/forgot-password`):** Clicking **Continue →** on Step 1 validates inputs and automatically dispatches a 6-digit HMAC-SHA256 OTP via **Brevo HTTPS API** (or SMTP fallback).
+- **Full Data Ownership:** Signed-in users can delete individual results (`/reports/<id>/delete`) or permanently erase their account and all records (`/account/delete`).
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    subgraph Client ["Browser (Vanilla JS + HiDPI Canvas)"]
+        UI["Jinja2 Responsive UI\n(Mobile-First + B/W Mode)"]
+        DR["readiness.js\nLuminance & Env Check"]
+        SIM["sim.js\nMachado 2009 Local Canvas"]
+        D15["d15.js & script.js\nPointer Drag / Plate Preload"]
+        CH["charts.js\nZero-Dep HiDPI Charts"]
+    end
+
+    subgraph Security ["Flask Edge & Security Layer"]
+        HDR["Strict CSP (script-src 'self')\nCSRF · Rate Limiter · Gzip"]
+    end
+
+    subgraph Core ["Backend Engine (app.py)"]
+        SCORE["Server-Side Scoring\nIshihara · D-15 · Mosaic"]
+        SYNTH["Unified Profile Engine\nCross-Test Agreement & Preset"]
+        PDF["ReportLab Generator\nIn-Memory Clinical PDFs"]
+        AUTH["Auth & OTP Service\nHMAC-SHA256 · Lockouts"]
+    end
+
+    subgraph Data ["Persistence & External"]
+        DB[("SQLite WAL\nComposite Indexes + Cascade")]
+        MAIL["Brevo API (:443)\nor SMTP (:587)"]
+    end
+
+    Client <-->|"HTTPS / CSRF / Gzip"| Security
+    Security <--> Core
+    Core <--> DB
+    AUTH --> MAIL
+```
+
+---
+
+## End-to-End Screening Workflow
+
+```mermaid
+flowchart TD
+    A["1. Display Readiness Check\n4 Dark/Light Steps + Warm Filter & Lighting Check"] --> B["2. Screening Modalities\nIshihara (10 Plates) · Farnsworth D-15 · Mosaic (3×36)"]
+    B --> C["3. Server-Side Scoring\nControl-Plate Gating + Axis & Error Analysis"]
+    C --> D["4. Unified Cross-Test Profile\nAgreement Synthesis · Incomplete/Split/Conflict Detection"]
+    D --> E["5a. Clinical PDF Export\nSingle-Test & Unified Screening Reports"]
+    D --> F["5b. Personalized Simulator\nAuto-Preset Axis & Severity (0%–100% Linear-sRGB)"]
+```
+
+---
+
+## Algorithms & Clinical Methodology
+
+1. **Ishihara Pseudoisochromatic Scoring (`_score_plate`, `build_ishihara_diagnosis`)**
+   - Plate #1 (`control`, numeral `"12"`) gates test validity; missing Plate #1 flags the session inconclusive.
+   - Separates `vanishing`, `transformation`, `hidden`, and `diagnostic` (`26`, `42`) plates to compute normal accuracy and Protan vs. Deutan signal dominance.
+2. **Farnsworth D-15 Polar & Axis Analysis (`score_d15`, `diagnose_d15`)**
+   - Total Error Score sums adjacent step deviations $\sum \max(0, |c_{i+1} - c_i| - 1)$ across the 16-cap sequence.
+   - Confusion-axis crossings count transitions bridging opposing color poles for **Protan** (`{1,2} ↔ {12,13}`), **Deutan** (`{4,5} ↔ {10,11}`), and **Tritan** (`{6,7} ↔ {14,15}`) with $\pm 1$ neighbor tolerance.
+3. **Mosaic Confusion Normalization (`_score_mosaic_plate`, `diagnose_mosaic`)**
+   - Control round accuracy $< 50\%$ gates inconclusive submissions.
+   - Red-Green and Blue-Yellow confusion rates normalize error counts by the actual confusion-pair tile pool ($18$ tiles per axis plate) rather than total multi-round tile count ($108$).
+4. **Linear-sRGB Severity Simulation (`sim.js`)**
+   - Converts 8-bit sRGB to linear light via precomputed `SRGB_TO_LIN` LUT, interpolates $M(\alpha) = (1 - \alpha)I + \alpha M_{\text{dichromat}}$ using Machado et al. (2009) endpoints, and quantizes back via `LIN_TO_SRGB`.
+
+---
+
+## Performance & Security Engineering
+
+| Domain | Implemented Controls & Measured Optimizations |
+| :--- | :--- |
+| **Security (OWASP)** | Strict CSP (`script-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`), `Flask-WTF` CSRF on all forms/JSON calls, IDOR-safe ownership checks returning `404`, constant-time `hmac.compare_digest` OTP verification, `session_version` invalidation on password reset, `Flask-Limiter` + progressive IP/account lockouts, parameterized SQL with `ON DELETE CASCADE`. |
+| **Database & Caching** | SQLite WAL mode with composite indexes (`(user_id, id DESC)`, `(user_id, test_type, id DESC)`, `(diagnosis)`), payload-free history queries, `MAX(id) GROUP BY test_type` for unified profiles, and a 30-second TTL cache for global screening statistics. |
+| **Network & Rendering** | On-the-wire `gzip` compression (`~70–76%` smaller HTML/CSS/JS payloads), immutable caching on versioned `/static/?v=` assets, `defer` scripts, next-plate image preloading in Ishihara, and cached `ImageData` + `requestAnimationFrame` throttling in `sim.js`. |
 
 ---
 
@@ -52,11 +148,11 @@ This application is hardened against OWASP Top 10 and ASVS Level 1–2 threats (
 | :--- | :--- |
 | **Backend** | Python 3, Flask `3.1.3`, Gunicorn `25.3.0` |
 | **Security** | Flask-WTF `1.3.0`, Flask-Limiter `4.1.1`, python-dotenv `1.2.2`, Werkzeug |
-| **Database** | SQLite (with WAL mode & foreign-key constraints) |
-| **PDF Generation** | ReportLab `4.4.10` |
-| **Frontend** | Jinja2 Templates, Vanilla JS, CSS3, Chart.js (CDN) |
-| **Email Delivery** | Brevo Transactional Email API (`api.brevo.com:443`) or SMTP (`587` STARTTLS) |
-| **Testing & Audits** | `pytest`, `bandit`, `pip-audit` |
+| **Database** | SQLite (WAL mode, foreign-key cascade, composite indexes) |
+| **PDF Engine** | ReportLab `4.4.10` |
+| **Frontend** | Jinja2, Vanilla JS (zero framework/CDN dependencies), CSS3, HiDPI HTML5 Canvas |
+| **Email** | Brevo Transactional Email API (`api.brevo.com:443`) or SMTP (`587` STARTTLS) |
+| **Verification** | `pytest`, `bandit`, `node --check` |
 
 ---
 
@@ -64,42 +160,37 @@ This application is hardened against OWASP Top 10 and ASVS Level 1–2 threats (
 
 ```text
 CBDS/
-├── app.py                   # Flask app, routes, scoring, OTP, DB, PDF & security controls
-├── Procfile                 # Production Gunicorn start command for Render
+├── app.py                   # Flask app, routes, clinical scoring, unified profile, OTP, DB, PDF & gzip/security
+├── Procfile                 # Production Gunicorn start command
 ├── requirements.txt         # Pinned Python dependencies
 ├── queries.sql              # Reference SQL queries & view definition
 ├── .env.example             # Environment variable template (placeholders only)
 ├── .gitignore               # Excludes .env, *.db, caches, and virtualenvs
-├── SECURITY.md              # Security controls, accepted risks & deployment checklist
+├── SECURITY.md              # Security architecture, controls & deployment checklist
 ├── static/
-│   ├── css/style.css        # Shared styling + B/W accessibility mode
-│   ├── images/              # Ishihara plates (1–15) & dashboard icons
+│   ├── css/style.css        # Shared glassmorphic styling, responsive layout, skip-link & B/W mode
+│   ├── images/              # 15 distinct Ishihara plates (plate1–plate15) & dashboard icons
 │   └── js/
-│       ├── script.js        # Shared navigation, B/W toggle, Ishihara, Mosaic, D-15 diagram
-│       ├── d15.js           # Farnsworth D-15 drag-and-drop / touch arrangement logic
-│       ├── auth.js          # Multi-step signup & password-reset OTP client flow
-│       ├── charts.js        # Dashboard & Reports Chart.js + delete form toggles
-│       └── sim.js           # Browser-side CVD image simulator
+│       ├── script.js        # Navigation drawer, B/W mode, Ishihara (w/ preload), Mosaic, D-15 polar plot
+│       ├── readiness.js     # Pre-test Display Readiness contrast & viewing check
+│       ├── d15.js           # Unified Pointer Events drag-and-drop + tap-to-swap for D-15
+│       ├── sim.js           # Browser-local Machado (2009) linear-sRGB simulator w/ cached buffers & rAF
+│       ├── charts.js        # Zero-dependency HiDPI Canvas doughnut & timeline charts
+│       └── auth.js          # Auto-OTP Step 1->2 signup & password-reset client flow
 ├── templates/
-│   ├── index.html
-│   ├── dashboard.html
-│   ├── test.html
-│   ├── d15.html
-│   ├── mosaic.html
-│   ├── result.html
-│   ├── reports.html
-│   ├── simulation.html
-│   ├── about.html
-│   ├── login.html
-│   ├── signup.html
-│   └── forgot_password.html
+│   ├── base.html            # Shared layout, skip-link, <main> landmark, minimal/full navbar
+│   ├── _display_readiness.html
+│   ├── index.html, about.html, dashboard.html
+│   ├── test.html, d15.html, mosaic.html, result.html
+│   ├── reports.html, unified_report.html, simulation.html
+│   └── login.html, signup.html, forgot_password.html
 └── tests/
-    └── test_security.py     # Security attack tests & end-to-end functional walkthrough
+    └── test_security.py     # 23 security, medical-scoring, DR/UR/PS, PDF & E2E tests
 ```
 
 ---
 
-## Local Setup
+## Local Setup & Configuration
 
 ### 1. Clone & Install Dependencies
 ```bash
@@ -118,24 +209,16 @@ pip install -r requirements.txt
 Copy `.env.example` to `.env` (never commit `.env`):
 ```bash
 cp .env.example .env
-```
-
-Generate a strong `SECRET_KEY`:
-```bash
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
-
-Fill in `.env` using **either** the Brevo HTTPS API (recommended) **or** SMTP:
 
 | Variable | Required | Description |
 | :--- | :--- | :--- |
 | `SECRET_KEY` | Yes | Random hex secret (minimum 16 chars; 64 hex chars recommended) |
-| `OTP_SENDER_EMAIL` | Yes | Verified sender email address used in the `From` field |
+| `OTP_SENDER_EMAIL` | Yes | Verified sender email address used in the `From` header |
 | `BREVO_API_KEY` | Either this or SMTP | Brevo REST API v3 key (`xkeysib-...`) over HTTPS port `443` |
-| `OTP_SENDER_PASSWORD` | If not using `BREVO_API_KEY` | Brevo SMTP key (`xsmtpsib-...`) or Gmail App Password |
-| `SMTP_HOST` | Optional | SMTP relay host (defaults to `smtp.gmail.com`; set `smtp-relay.brevo.com` for Brevo SMTP) |
-| `SMTP_PORT` | Optional | SMTP port (defaults to `587`) |
-| `SMTP_USER` | Optional | SMTP login username (defaults to `OTP_SENDER_EMAIL`) |
+| `OTP_SENDER_PASSWORD` | If not using `BREVO_API_KEY` | Brevo SMTP key (`xsmtpsib-...`) or App Password |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` | Optional | SMTP relay settings (defaults to `smtp.gmail.com` / `587` / `OTP_SENDER_EMAIL`; `.env.example` uses `smtp-relay.brevo.com`) |
 | `FLASK_ENV` | Optional | `development` locally, `production` on Render |
 | `SESSION_COOKIE_SECURE` | Optional | `0` for local HTTP (`127.0.0.1`), `1` in HTTPS production |
 | `CBDS_DB_PATH` | Optional | Custom SQLite path (defaults to `./test_results.db`) |
@@ -144,43 +227,42 @@ Fill in `.env` using **either** the Brevo HTTPS API (recommended) **or** SMTP:
 ```bash
 python app.py
 ```
-Open `http://127.0.0.1:5000` in your browser.
+Open `http://127.0.0.1:5000`.
 
 ---
 
 ## Deploying to Render
 
 1. Connect `Himeshpopat/CBDS_project` (`main` branch) to a Render Web Service.
-2. **Build Command:**
-   ```bash
-   pip install -r requirements.txt
-   ```
+2. **Build Command:** `pip install -r requirements.txt`
 3. **Start Command** (matches [Procfile](Procfile)):
    ```bash
    gunicorn app:app --workers 1 --threads 4 --bind 0.0.0.0:$PORT --timeout 60
    ```
-   *(Uses 1 worker + 4 threads so SQLite locking and in-memory rate limits stay consistent per instance.)*
-4. **Environment Variables** in Render:
-   - `SECRET_KEY` = generated 64-char hex secret
-   - `OTP_SENDER_EMAIL` = verified Brevo sender email
-   - `BREVO_API_KEY` = Brevo API v3 key (`xkeysib-...`) *(recommended on Render Free Tier, where outbound SMTP port 587 may be blocked)*
-   - `FLASK_ENV` = `production`
-   - `SESSION_COOKIE_SECURE` = `1`
-5. *(Optional Persistence)* Render's default filesystem is ephemeral across deploys. To retain `test_results.db` across restarts, attach a Render Persistent Disk (e.g., `/var/data`) and set `CBDS_DB_PATH=/var/data/test_results.db`.
+4. Set `FLASK_ENV=production`, `SESSION_COOKIE_SECURE=1`, `SECRET_KEY`, `OTP_SENDER_EMAIL`, and `BREVO_API_KEY` in Render Environment Variables, and mount a persistent disk for `CBDS_DB_PATH` if persisting SQLite across redeploys.
 
 ---
 
-## Verification & Security Scans
-
-Run the automated test suite (covers CSRF rejection, IDOR `404` enforcement, OTP cookie non-leakage, 6th-attempt lockout, resend cooldown, login rate limits, server-side scoring integrity, security headers, `ProxyFix`, Brevo API/SMTP transport, and full end-to-end user flows):
+## Testing & Verification
 
 ```bash
+# Run full security, medical-scoring, DR/UR/PS, PDF & walkthrough test suite (23 tests)
 pytest -v
+
+# Run static security analysis
+bandit -r . -x ./tests -q
+
+# Verify JavaScript syntax across all client modules
+node --check static/js/script.js static/js/d15.js static/js/sim.js static/js/charts.js static/js/auth.js static/js/readiness.js
 ```
 
-Run static analysis and dependency vulnerability checks:
+---
 
-```bash
-bandit -r . -x ./tests
-pip-audit -r requirements.txt
-```
+## Limitations & References
+
+- **Hardware Calibration:** Web browsers cannot measure physical display luminance ($\text{cd/m}^2$), D65 white-point accuracy, or OS-level color filters (`Night Shift` / `True Tone`); Display Readiness relies on visual step verification and user self-attestation.
+- **Screening Scope:** Ishihara (10-plate draw), double-anchored 14-cap D-15, and the custom non-isoluminant Mosaic heuristic provide preliminary screening signals, not formal clinical diagnoses.
+- **Scientific References:**
+  - Ishihara, S. *Tests for Colour-Blindness* (Pseudoisochromatic screening methodology).
+  - Farnsworth, D. *The Farnsworth Dichotomous Test for Color Blindness, Panel D-15*.
+  - Machado, G. M., Oliveira, M. M., & Fernandes, L. A. F. (2009). *"A Physiologically-based Model for Simulation of Color Vision Deficiency."* IEEE Transactions on Visualization and Computer Graphics, 15(6), 1291–1298.

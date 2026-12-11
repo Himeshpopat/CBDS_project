@@ -729,6 +729,13 @@ body.bw-mode button:hover {
   box-shadow: 0 0 15px rgba(255, 255, 255, 0.12) !important;
 }
 
+body.bw-mode .mobile-mode-btn:hover,
+body.bw-mode .nav-toggle:hover,
+body.bw-mode .nav-drawer-close:hover {
+  transform: none !important;
+  box-shadow: none !important;
+}
+
 body.bw-mode .card::before {
   display: none !important;
 }
@@ -860,15 +867,12 @@ body.bw-mode .nav-logout-btn:hover {
   text-align: left;
 }
 
-.mobile-mode-btn .icon-sun {
+.mobile-mode-btn .icon-sun,
+body.bw-mode .mobile-mode-btn .icon-sun {
   display: none;
 }
 
 body.bw-mode .mobile-mode-btn .icon-moon {
-  display: none;
-}
-
-body.bw-mode .mobile-mode-btn .icon-sun {
   display: block;
 }
 
@@ -1135,10 +1139,18 @@ body.bw-mode .mobile-mode-btn .icon-sun {
   }
 
   .nav-toggle:hover,
-  .nav-drawer-close:hover {
-    transform: none;
-    box-shadow: none;
+  .nav-drawer-close:hover,
+  .mobile-mode-btn:hover {
+    transform: none !important;
+    box-shadow: none !important;
     background: rgba(255, 255, 255, 0.14);
+  }
+
+  .nav-logout-form {
+    margin-top: auto;
+    width: 100%;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
   }
 
   .nav-links {
