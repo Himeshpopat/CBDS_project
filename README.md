@@ -2,7 +2,7 @@
 
 # Color Vision Deficiency Detector (CVDD)
 
-**A security-hardened, hospital-inspired color vision screening, cross-test synthesis, and browser-local assistive simulation platform built with Flask, Vanilla JS, Canvas, and ReportLab.**
+**A security-hardened color vision screening, cross-test synthesis, and browser-local assistive simulation platform built with Flask, Psycopg 3 (Neon PostgreSQL), Vanilla JS, Canvas, and ReportLab.**
 
 [![Live Demo](https://img.shields.io/badge/Live%20App-Render-4facfe?style=for-the-badge&logo=render&logoColor=white)](https://color-blindness-app.onrender.com)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
@@ -27,7 +27,7 @@
 - [Key Capabilities](#key-capabilities)
 - [System Architecture](#system-architecture)
 - [End-to-End Screening Workflow](#end-to-end-screening-workflow)
-- [Algorithms & Clinical Methodology](#algorithms--clinical-methodology)
+- [Algorithms & Screening Methodology](#algorithms--screening-methodology)
 - [Performance & Security Engineering](#performance--security-engineering)
 - [Tech Stack](#tech-stack)
 - [Project Structure](#project-structure)
@@ -47,13 +47,13 @@
 
 ### 2. Multi-Modality Screening Suite
 - **Ishihara Plate Test (`/test`):** Administers Control Plate #1 (`12`) first to verify visual comprehension, followed by 9 randomized plates from a 15-plate bank (diagnostic, transformation, and vanishing plates). Strictly server-scored (`_score_plate`, `build_ishihara_diagnosis`).
-- **Farnsworth D-15 Arrangement (`/d15`):** Interactive 14-cap double-anchored web adaptation with unified **Pointer Events** drag-and-drop (mouse, trackpad, and mobile touch) plus tap-to-swap accessibility fallback. Computes Total Error Score (`_step_error`), Protan/Deutan/Tritan confusion-axis crossings (`_count_crossings`), and renders a HiDPI Canvas polar diagram.
+- **Farnsworth D-15 Arrangement (`/d15`):** Interactive double-anchored 14-movable-cap (16-cap total: fixed `START` cap `0` and `END` cap `15` with 14 movable discs) web adaptation with unified **Pointer Events** drag-and-drop (mouse, trackpad, and mobile touch), tap-to-swap, and full keyboard navigation (`Tab`, `Enter`/`Space`, `ArrowLeft`/`ArrowRight`, `Home`/`End`, `Escape`). Computes Total Error Score (`_step_error`), Protan/Deutan/Tritan confusion-axis crossings (`_count_crossings`), and renders a HiDPI Canvas polar diagram.
 - **Mosaic Color Test (`/mosaic`):** 3 rounds × 36 tiles (Control, Red-Green, Blue-Yellow) with control-plate gating (`< 50%` accuracy flagged inconclusive) and confusion-tile normalized scoring (`diagnose_mosaic`).
 
-### 3. Unified Cross-Test Profile & Clinical PDFs (`/unified-report`, `/reports`)
+### 3. Unified Cross-Test Profile & Screening PDFs (`/unified-report`, `/reports`)
 - **Cross-Test Synthesis (`build_unified_profile`):** Combines the latest Ishihara, D-15, and Mosaic results into a unified screening profile for both logged-in users and active guest sessions.
-- **Clinical Edge-Case Intelligence:** Tracks incomplete batteries (`X / 3 Modalities`), excludes inconclusive submissions from axis synthesis, flags conflicting axes, and explains expected clinical splits (e.g., Ishihara Red-Green positive with passed D-15 indicating mild anomalous trichromacy).
-- **Hospital-Style PDF Exports:** Generates in-memory ReportLab PDFs for individual tests (`/download-ishihara-report`, `/download-report`, `/download-mosaic-report`) and the composite report (`/download-unified-report`).
+- **Screening Edge-Case Handling:** Tracks incomplete batteries (`X / 3 Modalities`), excludes inconclusive submissions from axis synthesis, flags conflicting axes, and explains expected screening splits (e.g., Ishihara Red-Green positive with passed D-15 indicating mild anomalous trichromacy).
+- **Session-Scoped PDF Exports:** Generates in-memory ReportLab PDFs for individual tests (`/download-ishihara-report`, `/download-report`, `/download-mosaic-report`) and the composite report (`/download-unified-report`) for both signed-in users and guests (scoped strictly to the active session).
 
 ### 4. Personalized Browser-Local Simulator (`PS` — `/simulation`)
 - Processes uploaded images **100% locally in browser `<canvas>`** memory (zero server uploads).
@@ -63,7 +63,7 @@
 ### 5. Analytics, Accounts & Privacy Controls
 - **Zero-Dependency HiDPI Canvas Charts (`charts.js`):** Interactive doughnut and timeline charts on `/about` (global stats) and `/reports` (personal analytics).
 - **Frictionless 3-Step OTP Auth (`/signup`, `/forgot-password`):** Clicking **Continue →** on Step 1 validates inputs and automatically dispatches a 6-digit HMAC-SHA256 OTP via **Brevo HTTPS API** (or SMTP fallback).
-- **Full Data Ownership:** Signed-in users can delete individual results (`/reports/<id>/delete`) or permanently erase their account and all records (`/account/delete`).
+- **Full Data Ownership & Privacy Policy (`/privacy`):** Transparent data collection/retention disclosure; signed-in users can delete individual results (`/reports/<id>/delete`) or permanently erase their account and all records (`/account/delete`).
 
 ---
 
@@ -86,12 +86,12 @@ flowchart LR
     subgraph Core ["Backend Engine (app.py)"]
         SCORE["Server-Side Scoring\nIshihara · D-15 · Mosaic"]
         SYNTH["Unified Profile Engine\nCross-Test Agreement & Preset"]
-        PDF["ReportLab Generator\nIn-Memory Clinical PDFs"]
+        PDF["ReportLab Generator\nIn-Memory Screening PDFs"]
         AUTH["Auth & OTP Service\nHMAC-SHA256 · Lockouts"]
     end
 
     subgraph Data ["Persistence & External"]
-        DB[("SQLite WAL\nComposite Indexes + Cascade")]
+        DB[("Neon PostgreSQL\nPooled App + Direct DDL\n(Local SQLite Fallback)")]
         MAIL["Brevo API (:443)\nor SMTP (:587)"]
     end
 
@@ -110,13 +110,13 @@ flowchart TD
     A["1. Display Readiness Check\n4 Dark/Light Steps + Warm Filter & Lighting Check"] --> B["2. Screening Modalities\nIshihara (10 Plates) · Farnsworth D-15 · Mosaic (3×36)"]
     B --> C["3. Server-Side Scoring\nControl-Plate Gating + Axis & Error Analysis"]
     C --> D["4. Unified Cross-Test Profile\nAgreement Synthesis · Incomplete/Split/Conflict Detection"]
-    D --> E["5a. Clinical PDF Export\nSingle-Test & Unified Screening Reports"]
+    D --> E["5a. Screening PDF Export\nSingle-Test & Unified Screening Reports"]
     D --> F["5b. Personalized Simulator\nAuto-Preset Axis & Severity (0%–100% Linear-sRGB)"]
 ```
 
 ---
 
-## Algorithms & Clinical Methodology
+## Algorithms & Screening Methodology
 
 1. **Ishihara Pseudoisochromatic Scoring (`_score_plate`, `build_ishihara_diagnosis`)**
    - Plate #1 (`control`, numeral `"12"`) gates test validity; missing Plate #1 flags the session inconclusive.
@@ -148,7 +148,7 @@ flowchart TD
 | :--- | :--- |
 | **Backend** | Python 3, Flask `3.1.3`, Gunicorn `25.3.0` |
 | **Security** | Flask-WTF `1.3.0`, Flask-Limiter `4.1.1`, python-dotenv `1.2.2`, Werkzeug |
-| **Database** | SQLite (WAL mode, foreign-key cascade, composite indexes) |
+| **Database** | Neon PostgreSQL via Psycopg 3 (`psycopg[binary]`, `psycopg_pool`) + local SQLite fallback |
 | **PDF Engine** | ReportLab `4.4.10` |
 | **Frontend** | Jinja2, Vanilla JS (zero framework/CDN dependencies), CSS3, HiDPI HTML5 Canvas |
 | **Email** | Brevo Transactional Email API (`api.brevo.com:443`) or SMTP (`587` STARTTLS) |
@@ -160,9 +160,15 @@ flowchart TD
 
 ```text
 CBDS/
-├── app.py                   # Flask routes, auth/OTP flows, SQLite persistence, security & gzip
-├── scoring.py               # Clinical scoring (Ishihara, D-15, Mosaic), Display Readiness & Unified Profile
-├── pdf_reports.py           # In-memory ReportLab clinical PDF generator
+├── app.py                   # Flask app factory, security headers, rate-limit filter, error monitoring, /healthz
+├── config.py                # Env validation, Neon URL normalization, pool bounds, logging & error metrics
+├── db.py                    # Psycopg 3 ConnectionPool, direct-URL schema init (`init`), SQLite fallback
+├── db_backup.py             # SQLite online backup/restore + PostgreSQL schema/pg_dump verification CLI
+├── auth_service.py          # Validation, HMAC-SHA256 OTP lifecycle, Brevo/SMTP dispatch & lockouts
+├── routes_auth.py           # Auth, OTP, password reset & account deletion routes
+├── routes_screening.py      # Screening tests, unified profile, privacy & session-scoped PDF routes
+├── scoring.py               # Screening scoring (Ishihara, D-15, Mosaic), Display Readiness & Unified Profile
+├── pdf_reports.py           # In-memory ReportLab screening PDF generator
 ├── Procfile                 # Production Gunicorn start command
 ├── requirements.txt         # Pinned Python dependencies
 ├── queries.sql              # Reference SQL queries & view definition
@@ -184,10 +190,10 @@ CBDS/
 │   ├── _display_readiness.html
 │   ├── index.html, about.html, dashboard.html
 │   ├── test.html, d15.html, mosaic.html, result.html
-│   ├── reports.html, unified_report.html, simulation.html
+│   ├── reports.html, unified_report.html, simulation.html, privacy.html
 │   └── login.html, signup.html, forgot_password.html
 └── tests/
-    └── test_security.py     # 23 security, medical-scoring, DR/UR/PS, PDF & E2E tests
+    └── test_security.py     # Security, medical-scoring, DR/UR/PS, PDF, backup & E2E tests
 ```
 
 ---
@@ -223,7 +229,12 @@ python -c "import secrets; print(secrets.token_hex(32))"
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` | Optional | SMTP relay settings (defaults to `smtp.gmail.com` / `587` / `OTP_SENDER_EMAIL`; `.env.example` uses `smtp-relay.brevo.com`) |
 | `FLASK_ENV` | Optional | `development` locally, `production` on Render |
 | `SESSION_COOKIE_SECURE` | Optional | `0` for local HTTP (`127.0.0.1`), `1` in HTTPS production |
-| `CBDS_DB_PATH` | Optional | Custom SQLite path (defaults to `./test_results.db`) |
+| `DATABASE_URL` | Neon Prod | Neon pooled connection URL (`-pooler` host, `sslmode=require`) for runtime queries; omit locally for SQLite fallback |
+| `DIRECT_DATABASE_URL` | Neon Schema | Neon direct (unpooled) connection URL strictly required for `python db.py init` |
+| `DB_POOL_MIN_SIZE` / `DB_POOL_MAX_SIZE` | Optional | Per-worker Psycopg pool bounds (defaults `1` / `4`; aggregate connections = `workers × max_size × instances`) |
+| `CBDS_DB_PATH` | Optional | Local SQLite fallback path when `DATABASE_URL` is unset (defaults to `./test_results.db`) |
+| `RATELIMIT_STORAGE_URI` | Optional | Rate-limit backend URI (defaults to `memory://`; use `redis://...` for multi-worker deployments) |
+| `LOG_LEVEL` / `LOG_FILE` | Optional | Logging level (`INFO` default) and optional rotating log file path |
 
 ### 3. Run Locally
 ```bash
@@ -233,15 +244,25 @@ Open `http://127.0.0.1:5000`.
 
 ---
 
-## Deploying to Render
+## Deploying to Render (with Neon PostgreSQL)
 
-1. Connect `Himeshpopat/CBDS_project` (`main` branch) to a Render Web Service.
-2. **Build Command:** `pip install -r requirements.txt`
-3. **Start Command** (matches [Procfile](Procfile)):
+1. Provision a **Neon PostgreSQL** database and copy both the **Pooled** (`-pooler`) and **Direct** connection strings.
+2. Connect `Himeshpopat/CBDS_project` (`main` branch) to a Render Web Service.
+3. **Build Command:** `pip install -r requirements.txt`
+4. **Pre-Deploy / One-Time Schema Initialization** (run once per environment via Render Pre-Deploy Command or Shell, **not** on worker startup):
+   ```bash
+   python db.py init
+   ```
+5. **Start Command** (matches [Procfile](Procfile), unchanged):
    ```bash
    gunicorn app:app --workers 1 --threads 4 --bind 0.0.0.0:$PORT --timeout 60
    ```
-4. Set `FLASK_ENV=production`, `SESSION_COOKIE_SECURE=1`, `SECRET_KEY`, `OTP_SENDER_EMAIL`, and `BREVO_API_KEY` in Render Environment Variables, and mount a persistent disk for `CBDS_DB_PATH` if persisting SQLite across redeploys.
+   With `DB_POOL_MAX_SIZE=4` and 1 Gunicorn worker × 4 threads, aggregate runtime pool connections per Render instance are `1 × 4 = 4` (scaling linearly as `workers × max_size × instances`).
+6. Set `FLASK_ENV=production`, `SESSION_COOKIE_SECURE=1`, `SECRET_KEY`, `OTP_SENDER_EMAIL`, `BREVO_API_KEY`, `DATABASE_URL` (pooled), and `DIRECT_DATABASE_URL` (direct) in Render Environment Variables. If scaling beyond `--workers 1`, configure `RATELIMIT_STORAGE_URI` with Redis so rate-limit counters are shared across workers.
+7. **Operations, Backup & Rollback:**
+   - Monitor service readiness, active DB backend, and anonymized error counters via `GET /healthz`.
+   - Use Neon Point-in-Time Recovery (PITR) / database branching or `pg_dump` for PostgreSQL backups, and [db_backup.py](db_backup.py) for PostgreSQL schema verification or local SQLite online backups.
+   - **Rollback:** To revert to a prior revision or local SQLite mode, redeploy the previous Render commit (or unset `DATABASE_URL` only in non-production environments; in Neon, restore to a pre-deploy branch/PITR snapshot).
 
 ---
 
@@ -263,7 +284,7 @@ node --check static/js/script.js static/js/d15.js static/js/sim.js static/js/cha
 ## Limitations & References
 
 - **Hardware Calibration:** Web browsers cannot measure physical display luminance ($\text{cd/m}^2$), D65 white-point accuracy, or OS-level color filters (`Night Shift` / `True Tone`); Display Readiness relies on visual step verification and user self-attestation.
-- **Screening Scope:** Ishihara (10-plate draw), double-anchored 14-cap D-15, and the custom non-isoluminant Mosaic heuristic provide preliminary screening signals, not formal clinical diagnoses.
+- **Screening Scope:** Ishihara (10-plate randomized draw from 15-plate bank), double-anchored 14-movable-cap (16-cap total) D-15, and the custom non-isoluminant Mosaic heuristic provide preliminary screening signals, not formal clinical diagnoses.
 - **Scientific References:**
   - Ishihara, S. *Tests for Colour-Blindness* (Pseudoisochromatic screening methodology).
   - Farnsworth, D. *The Farnsworth Dichotomous Test for Color Blindness, Panel D-15*.

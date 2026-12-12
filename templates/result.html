@@ -314,6 +314,19 @@
                 <button type="button" class="btn-secondary-outline" data-href="{{ url_for('index') }}">Go to Home</button>
             </div>
         </div>
+
+        <div class="result-meta" style="padding: 12px 16px; border-radius: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); text-align: left; font-size: 13px; line-height: 1.55;">
+            <strong>Screening Limitations:</strong>
+            {% if report.kind == 'ishihara' %}
+            This test uses a 10-plate randomized web draw on an uncalibrated consumer sRGB display. Results reflect preliminary red-green screening only and do not constitute a clinical diagnosis.
+            {% elif report.kind == 'd15' %}
+            This test uses a double-anchored 14-movable-cap (16-cap total) web adaptation of the Farnsworth D-15 arrangement on an uncalibrated display. Results indicate preliminary hue-axis screening only and do not constitute a clinical diagnosis.
+            {% elif report.kind == 'mosaic' %}
+            This test uses a custom non-isoluminant sRGB hue-grouping heuristic. Results are for preliminary awareness only and do not constitute a clinical diagnosis.
+            {% else %}
+            Consumer displays are not hardware-calibrated; screening findings are for preliminary awareness only and do not replace an in-person ophthalmological exam.
+            {% endif %}
+        </div>
     </div>
 
     {% else %}

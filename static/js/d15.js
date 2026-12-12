@@ -3,22 +3,22 @@
 // =============================================================================
 (function () {
   const CAPS = [
-    { id: 0, hex: "#3776a1" },
-    { id: 1, hex: "#38829b" },
-    { id: 2, hex: "#398a90" },
-    { id: 3, hex: "#3a9080" },
-    { id: 4, hex: "#47926f" },
-    { id: 5, hex: "#5e915c" },
-    { id: 6, hex: "#7a8d4b" },
-    { id: 7, hex: "#948647" },
-    { id: 8, hex: "#aa7c4e" },
-    { id: 9, hex: "#b8725b" },
-    { id: 10, hex: "#be6c6c" },
-    { id: 11, hex: "#bb6a7f" },
-    { id: 12, hex: "#b16b92" },
-    { id: 13, hex: "#9e6fa3" },
-    { id: 14, hex: "#8774ad" },
-    { id: 15, hex: "#6e78b0" },
+    { id: 0, hex: "#3776a1", label: "Start blue reference" },
+    { id: 1, hex: "#38829b", label: "Blue-cyan" },
+    { id: 2, hex: "#398a90", label: "Cyan-teal" },
+    { id: 3, hex: "#3a9080", label: "Teal-green" },
+    { id: 4, hex: "#47926f", label: "Sea green" },
+    { id: 5, hex: "#5e915c", label: "Leaf green" },
+    { id: 6, hex: "#7a8d4b", label: "Olive green" },
+    { id: 7, hex: "#948647", label: "Ochre" },
+    { id: 8, hex: "#aa7c4e", label: "Warm amber" },
+    { id: 9, hex: "#b8725b", label: "Terracotta" },
+    { id: 10, hex: "#be6c6c", label: "Coral rose" },
+    { id: 11, hex: "#bb6a7f", label: "Dusty rose" },
+    { id: 12, hex: "#b16b92", label: "Mauve pink" },
+    { id: 13, hex: "#9e6fa3", label: "Orchid purple" },
+    { id: 14, hex: "#8774ad", label: "Lavender violet" },
+    { id: 15, hex: "#6e78b0", label: "End violet-blue reference" },
   ];
 
   const MOVABLE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
@@ -26,6 +26,11 @@
   let touchSel = null;
   let activeDrag = null;
   let lastOverDisc = null;
+
+  function announce(msg) {
+    const status = document.getElementById("d15Status");
+    if (status) status.textContent = msg;
+  }
 
   function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) {
@@ -57,13 +62,14 @@
     touchSel = null;
     order = shuffle(MOVABLE.slice());
     render();
+    announce("Tray reshuffled. 14 movable hue discs ready.");
   }
 
-  function moveDisc(fromIdx, toIdx) {
+  function moveDisc(fromIdx, toIdx, focusIdx) {
     if (fromIdx === null || toIdx === null || fromIdx === toIdx) return;
     const moved = order.splice(fromIdx, 1)[0];
     order.splice(toIdx, 0, moved);
-    render();
+    render(focusIdx);
   }
 
   function findDropIndex(clientX, clientY) {
@@ -88,7 +94,7 @@
     return bestIdx;
   }
 
-  function render() {
+  function render(focusIdx) {
     const row = document.getElementById("seqRow");
     if (!row) return;
     row.innerHTML = "";
@@ -96,9 +102,12 @@
     function anchor(cap, lbl) {
       const slot = document.createElement("div");
       slot.className = "seq-slot";
+      slot.setAttribute("role", "listitem");
       const disc = document.createElement("div");
       disc.className = "anchor-disc";
       disc.style.background = cap.hex;
+      disc.setAttribute("role", "img");
+      disc.setAttribute("aria-label", lbl + " anchor cap: " + cap.label);
       const label = document.createElement("div");
       label.className = "anchor-label";
       label.textContent = lbl;
@@ -113,12 +122,89 @@
       const cap = CAPS[capId];
       const slot = document.createElement("div");
       slot.className = "seq-slot";
+      slot.setAttribute("role", "listitem");
       slot.dataset.idx = idx;
 
-      const disc = document.createElement("div");
-      disc.className = "disc" + (touchSel === idx ? " is-selected" : "");
+      const disc = document.createElement("button");
+      disc.type = "button";
+      const isSelected = touchSel === idx;
+      disc.className = "disc" + (isSelected ? " is-selected" : "");
       disc.style.background = cap.hex;
       disc.dataset.idx = idx;
+      disc.setAttribute("aria-pressed", isSelected ? "true" : "false");
+      disc.setAttribute(
+        "aria-label",
+        "Position " + (idx + 1) + " of " + order.length + ": " + cap.label + " disc" +
+          (isSelected ? ", selected for moving" : "")
+      );
+
+      disc.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+          e.preventDefault();
+          if (touchSel === idx && idx > 0) {
+            touchSel = idx - 1;
+            moveDisc(idx, idx - 1, idx - 1);
+            announce("Moved " + cap.label + " disc to position " + idx + " of " + order.length + ".");
+          } else if (idx > 0) {
+            const prevBtn = row.querySelector('.disc[data-idx="' + (idx - 1) + '"]');
+            if (prevBtn) prevBtn.focus();
+          }
+        } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+          e.preventDefault();
+          if (touchSel === idx && idx < order.length - 1) {
+            touchSel = idx + 1;
+            moveDisc(idx, idx + 1, idx + 1);
+            announce("Moved " + cap.label + " disc to position " + (idx + 2) + " of " + order.length + ".");
+          } else if (idx < order.length - 1) {
+            const nextBtn = row.querySelector('.disc[data-idx="' + (idx + 1) + '"]');
+            if (nextBtn) nextBtn.focus();
+          }
+        } else if (e.key === "Home") {
+          e.preventDefault();
+          if (touchSel === idx && idx > 0) {
+            touchSel = 0;
+            moveDisc(idx, 0, 0);
+            announce("Moved " + cap.label + " disc to position 1 of " + order.length + ".");
+          } else {
+            const firstBtn = row.querySelector('.disc[data-idx="0"]');
+            if (firstBtn) firstBtn.focus();
+          }
+        } else if (e.key === "End") {
+          e.preventDefault();
+          const last = order.length - 1;
+          if (touchSel === idx && idx < last) {
+            touchSel = last;
+            moveDisc(idx, last, last);
+            announce("Moved " + cap.label + " disc to position " + order.length + " of " + order.length + ".");
+          } else {
+            const lastBtn = row.querySelector('.disc[data-idx="' + last + '"]');
+            if (lastBtn) lastBtn.focus();
+          }
+        } else if (e.key === "Escape") {
+          if (touchSel !== null) {
+            e.preventDefault();
+            touchSel = null;
+            render(idx);
+            announce("Selection cancelled.");
+          }
+        } else if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          if (touchSel === null) {
+            touchSel = idx;
+            render(idx);
+            announce("Selected " + cap.label + " disc at position " + (idx + 1) + ". Use Arrow keys to move or Escape to cancel.");
+          } else if (touchSel === idx) {
+            touchSel = null;
+            render(idx);
+            announce("Deselected disc at position " + (idx + 1) + ".");
+          } else {
+            const sel = touchSel;
+            touchSel = null;
+            moveDisc(sel, idx, idx);
+            announce("Moved disc to position " + (idx + 1) + " of " + order.length + ".");
+          }
+        }
+      });
 
       disc.addEventListener("pointerdown", function (e) {
         if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
@@ -215,6 +301,11 @@
 
     row.appendChild(anchor(CAPS[15], "END"));
 
+    if (typeof focusIdx === "number") {
+      const targetBtn = row.querySelector('.disc[data-idx="' + focusIdx + '"]');
+      if (targetBtn) targetBtn.focus();
+    }
+
     const hint = document.getElementById("hint");
     if (hint) {
       const correct = order.every(function (id, i) {
@@ -222,7 +313,7 @@
       });
       hint.textContent = correct
         ? "✓ Looks great! Click Submit when ready."
-        : "Drag any disc left or right to reorder (or tap a disc, then tap its destination).";
+        : "Drag any disc left or right to reorder (or tap/use Tab, Enter, and Arrow keys).";
     }
   }
 

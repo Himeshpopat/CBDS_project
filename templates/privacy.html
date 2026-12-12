@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block title %}Privacy Policy - Color Vision Deficiency Detector{% endblock %}
+{% block meta_description %}Privacy Policy detailing what data Color Vision Deficiency Detector collects, how it is stored, retention periods, and how to delete your records.{% endblock %}
+
+{% block head_extra %}
+<style>
+    .privacy-card {
+        padding: 28px 30px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        line-height: 1.65;
+        overflow-wrap: anywhere;
+    }
+    @media (max-width: 640px) {
+        .privacy-card { padding: 20px 18px; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="hero" style="width: min(92%, 900px); margin: 36px auto 52px; text-align: left;">
+    <div style="text-align: center; margin-bottom: 28px;">
+        <span class="eyebrow">Data &amp; Privacy</span>
+        <h1>Privacy Policy</h1>
+        <p class="page-subtitle" style="margin: 14px auto 0;">
+            How Color Vision Deficiency Detector handles account information, screening records, and browser-local image processing.
+        </p>
+    </div>
+
+    <div class="glass-panel privacy-card">
+        <div>
+            <h2 style="font-size: 18px; margin: 0 0 8px;">1. Information We Collect</h2>
+            <p style="margin: 0; color: rgba(255,255,255,0.85);">
+                <strong>Optional Account Information:</strong> If you create an account, we store your name, username, email address, a one-way cryptographic hash of your password, and optional age and gender fields. Passwords are never stored in plain text.<br>
+                <strong>Screening Results:</strong> When you complete the Ishihara, Farnsworth D-15, or Mosaic screening test, we store the test type, score, preliminary screening finding, timestamp, response breakdown, and optional self-reported Display Readiness checklist state.<br>
+                <strong>Security &amp; Abuse Protection:</strong> Temporary IP-based failed-login counters and HMAC-SHA256 hashes of email verification codes (OTPs) are stored to protect accounts from brute-force and automated abuse.
+            </p>
+        </div>
+
+        <div>
+            <h2 style="font-size: 18px; margin: 0 0 8px;">2. Browser-Local Processing &amp; Storage</h2>
+            <p style="margin: 0; color: rgba(255,255,255,0.85);">
+                <strong>Color Vision Simulator:</strong> All image processing in the Color Vision Simulator runs 100% locally in your browser using HTML5 Canvas. Uploaded photos are never transmitted to or stored on our servers.<br>
+                <strong>Cookies &amp; Local Storage:</strong> We use a strictly necessary, HTTP-only signed session cookie (2-hour lifetime, <code>SameSite=Lax</code>) for authentication, CSRF protection, and guest session-scoped report access. Browser <code>localStorage</code> stores only your theme preference and Display Readiness checklist state.
+            </p>
+        </div>
+
+        <div>
+            <h2 style="font-size: 18px; margin: 0 0 8px;">3. Guest Access vs. Signed-In Accounts</h2>
+            <p style="margin: 0; color: rgba(255,255,255,0.85);">
+                You may complete all screening tests, view your Unified Screening Profile, and download PDF reports as a guest without creating an account. Guest screening records are stored without personal identifiers (<code>user_id = NULL</code>) and are accessible only to the browser session that created them. If you log in or sign up during the same session, those session-scoped results can be attached to your account.
+            </p>
+        </div>
+
+        <div>
+            <h2 style="font-size: 18px; margin: 0 0 8px;">4. Aggregated Community Statistics</h2>
+            <p style="margin: 0; color: rgba(255,255,255,0.85);">
+                The <a href="{{ url_for('about') }}">About page</a> displays anonymized, aggregated counts of screening findings across completed tests. No usernames, emails, or individual test records are ever exposed in community statistics.
+            </p>
+        </div>
+
+        <div>
+            <h2 style="font-size: 18px; margin: 0 0 8px;">5. Retention &amp; Deletion Controls</h2>
+            <p style="margin: 0; color: rgba(255,255,255,0.85);">
+                <strong>Verification Codes:</strong> OTP codes expire after 10 minutes and expired verification records are purged automatically after 1 hour.<br>
+                <strong>Your Deletion Rights:</strong> Signed-in users can delete any individual test report or permanently delete their entire account (including all saved test results and OTP records) at any time from the <a href="{{ url_for('reports') }}">Reports page</a> using password confirmation.
+            </p>
+        </div>
+
+        <div>
+            <h2 style="font-size: 18px; margin: 0 0 8px;">6. Non-Diagnostic Notice</h2>
+            <p style="margin: 0; color: rgba(255,255,255,0.85);">
+                Color Vision Deficiency Detector is an educational and preliminary screening platform, not a medical device or HIPAA-covered clinical system. Results are not a clinical diagnosis.
+            </p>
+        </div>
+    </div>
+</section>
+{% endblock %}

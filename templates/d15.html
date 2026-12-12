@@ -113,11 +113,17 @@ vision confusion axes.{% endblock %}
         touch-action: none;
         user-select: none;
         -webkit-user-select: none;
+        padding: 0;
     }
 
     .disc:hover {
         transform: translateY(-5px) scale(1.1);
         border-color: rgba(255, 255, 255, 0.7);
+    }
+
+    .disc:focus-visible {
+        outline: 3px solid #4facfe;
+        outline-offset: 3px;
     }
 
     .disc.dragging {
@@ -329,9 +335,10 @@ vision confusion axes.{% endblock %}
         </div>
 
         <div class="glass-panel tray-box">
-            <div class="tray-label">&#9654; Your color sequence — drag discs to reorder</div>
-            <div class="seq-row" id="seqRow"></div>
-            <div class="hint" id="hint">Drag any disc left or right to adjust its position.</div>
+            <div class="tray-label">&#9654; Your color sequence — drag or use keyboard arrows to reorder</div>
+            <div class="seq-row" id="seqRow" role="list" aria-label="Farnsworth D-15 hue disc sequence"></div>
+            <div class="hint" id="hint">Drag any disc left or right to adjust its position (keyboard: Tab to a disc, Enter/Space to select, Arrow keys to move).</div>
+            <div id="d15Status" class="sr-only" aria-live="polite"></div>
         </div>
 
         <div class="action-row">
@@ -339,7 +346,7 @@ vision confusion axes.{% endblock %}
             <button type="button" class="btn-ghost" id="d15ResetBtn">&#8635;&nbsp; Reshuffle</button>
         </div>
 
-        <div class="note">Note: 14-cap double-anchored web adaptation of Farnsworth D-15. Use a calibrated display under normal lighting without tinted lenses. Screening tool only.</div>
+        <div class="note">Note: Double-anchored 14-movable-cap (16-cap total) web adaptation of Farnsworth D-15. Use a verified display under normal lighting without tinted lenses. Preliminary screening tool only.</div>
     </div>
 </section>
 

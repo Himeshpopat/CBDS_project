@@ -5,9 +5,10 @@
 
 {% block content %}
 <section class="hero ishihara-page test-hero">
-  <span class="eyebrow" id="questionCount">Question 1 of {{ total_questions }}</span>
+  <span class="eyebrow" id="questionCount" aria-live="polite">Question 1 of {{ total_questions }}</span>
   <h1 class="test-heading-gap">Ishihara Test</h1>
   {% include "_display_readiness.html" %}
+  <div id="ishiharaStatus" class="sr-only" aria-live="polite"></div>
 
   <div class="glass-panel ishihara-stage">
     <div class="plate-frame">
@@ -16,8 +17,8 @@
 
     <div class="ishihara-controls">
       <label for="answerInput">What number do you see in the plate?</label>
-      <input type="text" id="answerInput" placeholder="e.g. 12 (or 0 if none)" autocomplete="off" inputmode="numeric">
-      <p class="input-hint">Type <strong>0</strong> if you cannot see any number, then press Enter or click Next Plate.</p>
+      <input type="text" id="answerInput" placeholder="e.g. 12 (or 0 if none)" autocomplete="off" inputmode="numeric" aria-describedby="ishiharaHint">
+      <p id="ishiharaHint" class="input-hint">Type <strong>0</strong> if you cannot see any number, then press Enter or click Next Plate.</p>
       <p id="ishiharaError" class="inline-field-error" role="alert" style="display:none;"></p>
       <button type="button" id="nextPlateBtn" style="margin-top: 4px; width: 100%;">Next Plate →</button>
     </div>

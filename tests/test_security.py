@@ -30,6 +30,8 @@ import app as app_module  # noqa: E402
 def client(tmp_path):
     """Provide an isolated Flask test client with a fresh SQLite DB per test."""
     db_file = tmp_path / "test_isolated.db"
+    app_module.app.config["DATABASE_URL"] = ""
+    app_module.app.config["DIRECT_DATABASE_URL"] = ""
     app_module.app.config["DB_PATH"] = str(db_file)
     app_module.app.config["TESTING"] = True
     app_module.init_db()
@@ -169,7 +171,7 @@ def test_idor_user_a_cannot_access_user_b_report_or_pdf(client):
     assert res.status_code == 302
 
     with app_module.get_db() as conn:
-        alice_report_id = conn.execute("SELECT MAX(id) FROM test_results").fetchone()[0]
+        alice_report_id = conn.execute("SELECT MAX(id) AS max_id FROM test_results").fetchone()["max_id"]
 
     # Log out Alice
     csrf_dash = _extract_csrf(client.get("/dashboard").data)
@@ -491,7 +493,7 @@ def test_full_functional_walkthrough(client):
     assert reports_resp.status_code == 200
     assert b"Ishihara" in reports_resp.data
     with app_module.get_db() as conn:
-        ids = [r[0] for r in conn.execute("SELECT id FROM test_results ORDER BY id").fetchall()]
+        ids = [r["id"] for r in conn.execute("SELECT id FROM test_results ORDER BY id").fetchall()]
     assert len(ids) == 3
     assert client.get(f"/report/{ids[0]}").status_code == 200
 
@@ -502,7 +504,7 @@ def test_full_functional_walkthrough(client):
         follow_redirects=True,
     )
     with app_module.get_db() as conn:
-        remaining = conn.execute("SELECT COUNT(*) FROM test_results").fetchone()[0]
+        remaining = conn.execute("SELECT COUNT(*) AS cnt FROM test_results").fetchone()["cnt"]
     assert remaining == 2
 
     # 7. Password reset + session invalidation
@@ -557,8 +559,8 @@ def test_full_functional_walkthrough(client):
     )
     assert acct_del.status_code == 200
     with app_module.get_db() as conn:
-        assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
-        assert conn.execute("SELECT COUNT(*) FROM test_results").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()["cnt"] == 0
+        assert conn.execute("SELECT COUNT(*) AS cnt FROM test_results").fetchone()["cnt"] == 0
 
 
 def test_password_reset_invalidates_prior_sessions(client):
@@ -610,31 +612,34 @@ def test_guest_session_ownership_and_safe_pending_download(client):
     )
     assert res.status_code == 302
     with app_module.get_db() as conn:
-        guest_rid = conn.execute("SELECT MAX(id) FROM test_results").fetchone()[0]
+        guest_rid = conn.execute("SELECT MAX(id) AS max_id FROM test_results").fetchone()["max_id"]
 
-    # Same guest can view own report
+    # Same guest can view AND download own report PDF without logging in
     assert client.get(f"/report/{guest_rid}").status_code == 200
+    guest_pdf_by_id = client.get(f"/download-report?id={guest_rid}")
+    assert guest_pdf_by_id.status_code == 200
+    assert guest_pdf_by_id.data.startswith(b"%PDF-")
+    guest_pdf_session = client.get("/download-report")
+    assert guest_pdf_session.status_code == 200
+    assert guest_pdf_session.data.startswith(b"%PDF-")
 
-    # A different browser/guest gets 404
+    # A different browser/guest gets 404 for both HTML and PDF download
     other_guest = app_module.app.test_client()
     assert other_guest.get(f"/report/{guest_rid}").status_code == 404
+    assert other_guest.get(f"/download-report?id={guest_rid}").status_code == 404
 
-    # Guest requesting PDF with Host header injection attempt still stores safe endpoint+id only
-    dl_redirect = client.get(
+    # Host header mismatch (cookie not sent) returns 404 cleanly
+    dl_mismatch = client.get(
         f"/download-report?id={guest_rid}",
         headers={"Host": "evil.attacker.example"},
         follow_redirects=False,
     )
-    assert dl_redirect.status_code == 302
-    assert "/login" in dl_redirect.headers["Location"]
+    assert dl_mismatch.status_code == 404
 
-    # Normal host request without ?id= (as on /result page) preserves guest_test_id across login for auto-download
-    dl_local = client.get("/download-report", follow_redirects=False)
-    assert dl_local.status_code == 302
+    # Guest result is adopted cleanly upon registration & login
     _register_and_login(client, "adopter", "adopter@example.com")
-    dash = client.get("/dashboard")
-    assert b"evil.attacker.example" not in dash.data
-    assert f'/download-report?id={guest_rid}'.encode() in dash.data
+    reps = client.get("/reports")
+    assert f"/report/{guest_rid}".encode() in reps.data
     pdf_dl = client.get(f"/download-report?id={guest_rid}")
     assert pdf_dl.status_code == 200
     assert pdf_dl.data.startswith(b"%PDF-")
@@ -644,7 +649,7 @@ def test_expired_otp_cleanup_on_issue(client):
     with app_module.get_db() as conn:
         conn.execute(
             "INSERT INTO otp_codes (email, purpose, code_hash, expires_at, attempts, used, created_at) "
-            "VALUES (?, ?, ?, ?, 0, 1, ?)",
+            "VALUES (%s, %s, %s, %s, 0, 1, %s)",
             (
                 "stale@example.com",
                 "signup",
@@ -653,7 +658,7 @@ def test_expired_otp_cleanup_on_issue(client):
                 "2020-01-01T00:00:00+00:00",
             ),
         )
-        assert conn.execute("SELECT COUNT(*) FROM otp_codes").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) AS cnt FROM otp_codes").fetchone()["cnt"] == 1
 
     csrf = _extract_csrf(client.get("/signup").data)
     with patch.object(app_module, "_send_otp_email", return_value=(True, "")):
@@ -666,7 +671,7 @@ def test_expired_otp_cleanup_on_issue(client):
 
     with app_module.get_db() as conn:
         emails = [
-            row[0]
+            row["email"]
             for row in conn.execute("SELECT email FROM otp_codes").fetchall()
         ]
     assert "stale@example.com" not in emails
@@ -913,10 +918,21 @@ def test_unified_profile_synthesis_edge_cases():
 
 
 def test_unified_report_pdf_and_personalized_simulator(client):
-    # Unauthenticated download redirects to login cleanly
+    # Guest with no tests in session redirects cleanly to /reports (no forced login)
     anon_dl = client.get("/download-unified-report")
     assert anon_dl.status_code == 302
-    assert "/login" in anon_dl.location
+    assert "/reports" in anon_dl.location
+
+    # Guest who completed a test CAN download session-scoped unified PDF directly
+    d_csrf = _extract_csrf(client.get("/d15").data)
+    client.post(
+        "/submit-d15",
+        data={"csrf_token": d_csrf, "disc_order": json.dumps(list(range(16)))},
+        follow_redirects=False,
+    )
+    guest_updf = client.get("/download-unified-report")
+    assert guest_updf.status_code == 200
+    assert guest_updf.data.startswith(b"%PDF-")
 
     _register_and_login(client, "unified_u", "unified@example.com", "MySecurePass10!")
 
@@ -981,8 +997,213 @@ def test_medical_scoring_plate4_control_and_mosaic_thresholds(client):
     )
 
     # 4. Accessibility landmarks present across pages
-    for path in ("/", "/login", "/test", "/d15", "/mosaic", "/simulation", "/reports"):
+    for path in ("/", "/login", "/test", "/d15", "/mosaic", "/simulation", "/reports", "/privacy"):
         page = client.get(path)
         assert page.status_code == 200
         assert b'id="main-content"' in page.data
         assert b"skip-link" in page.data
+
+
+def test_rate_limit_exempts_static_and_healthz(client):
+    # Static assets and /healthz must not consume global rate limits
+    for _ in range(150):
+        r = client.get("/static/css/style.css")
+        assert r.status_code == 200
+    hz = client.get("/healthz")
+    assert hz.status_code == 200
+    hz_json = hz.get_json()
+    assert hz_json["status"] == "ok"
+    assert "metrics" in hz_json
+
+
+def test_privacy_policy_and_seo_routes(client):
+    priv = client.get("/privacy")
+    assert priv.status_code == 200
+    assert b"Privacy Policy" in priv.data
+    assert b"100% locally in your browser" in priv.data
+
+    smap = client.get("/sitemap.xml")
+    assert smap.status_code == 200
+    assert b"/privacy</loc>" in smap.data
+
+    rob = client.get("/robots.txt")
+    assert rob.status_code == 200
+    assert b"Disallow: /download-unified-report" in rob.data
+
+
+def test_database_backup_and_recovery(client, tmp_path):
+    import db_backup
+
+    # Seed a test result into the active isolated DB
+    d_csrf = _extract_csrf(client.get("/d15").data)
+    client.post(
+        "/submit-d15",
+        data={"csrf_token": d_csrf, "disc_order": json.dumps(list(range(16)))},
+        follow_redirects=False,
+    )
+    db_path = app_module.app.config["DB_PATH"]
+    backup_dir = tmp_path / "backups"
+
+    bak_file = db_backup.backup_database(source_path=db_path, backup_dir=str(backup_dir), keep_last=5)
+    ok, msg = db_backup.verify_database_integrity(bak_file)
+    assert ok is True, msg
+
+    # Wipe rows in live DB to simulate data loss, then restore from backup
+    with app_module.get_db() as conn:
+        conn.execute("DELETE FROM test_results")
+        assert conn.execute("SELECT COUNT(*) AS cnt FROM test_results").fetchone()["cnt"] == 0
+
+    db_backup.restore_database(bak_file, target_path=db_path)
+    ok_after, msg_after = db_backup.verify_database_integrity(db_path)
+    assert ok_after is True, msg_after
+
+    with app_module.get_db() as conn:
+        restored_cnt = conn.execute("SELECT COUNT(*) AS cnt FROM test_results").fetchone()["cnt"]
+        assert restored_cnt == 1
+
+
+def test_sql_placeholder_scanner_preserves_quotes_and_comments():
+    import db as db_mod
+
+    sql = (
+        "-- comment with %s placeholder\n"
+        "SELECT 'literal %s inside quotes', 'escaped '' %s '' quote', "
+        "'backslash \\' %s', \"col_%s\" /* block %s comment */ "
+        "FROM users WHERE email = %s AND username = %s"
+    )
+    converted = db_mod.convert_pg_to_sqlite_placeholders(sql)
+    expected = (
+        "-- comment with %s placeholder\n"
+        "SELECT 'literal %s inside quotes', 'escaped '' %s '' quote', "
+        "'backslash \\' %s', \"col_%s\" /* block %s comment */ "
+        "FROM users WHERE email = ? AND username = ?"
+    )
+    assert converted == expected
+
+
+def test_postgres_init_requires_direct_database_url(monkeypatch):
+    import db as db_mod
+
+    monkeypatch.setitem(
+        app_module.app.config,
+        "DATABASE_URL",
+        "postgresql://user:pass@ep-pooler.example.neon.tech/neondb?sslmode=require",
+    )
+    monkeypatch.setitem(app_module.app.config, "DIRECT_DATABASE_URL", "")
+    with pytest.raises(RuntimeError, match="DIRECT_DATABASE_URL is required"):
+        db_mod.init_db()
+
+
+def test_neon_postgres_end_to_end_when_configured():
+    """
+    Run full end-to-end integration against a disposable Neon test branch/database
+    when TEST_DATABASE_URL and TEST_DIRECT_DATABASE_URL are explicitly set.
+    Refuses to run against production or when TEST_DATABASE_URL == DATABASE_URL.
+    """
+    test_pooled = os.environ.get("TEST_DATABASE_URL", "").strip()
+    test_direct = os.environ.get("TEST_DIRECT_DATABASE_URL", "").strip()
+    if not test_pooled or not test_direct:
+        pytest.skip("TEST_DATABASE_URL / TEST_DIRECT_DATABASE_URL not set for disposable Neon test.")
+
+    prod_url = os.environ.get("DATABASE_URL", "").strip()
+    if os.environ.get("FLASK_ENV") == "production" or os.environ.get("RENDER"):
+        raise RuntimeError("Refusing to run destructive Neon tests in production.")
+    if prod_url and test_pooled == prod_url:
+        raise RuntimeError("TEST_DATABASE_URL must point to a separate disposable branch/DB, not DATABASE_URL.")
+
+    import db as db_mod
+    import db_backup
+
+    prev_db_url = app_module.app.config.get("DATABASE_URL", "")
+    prev_direct_url = app_module.app.config.get("DIRECT_DATABASE_URL", "")
+    try:
+        app_module.app.config["DATABASE_URL"] = test_pooled
+        app_module.app.config["DIRECT_DATABASE_URL"] = test_direct
+        app_module.app.config["TESTING"] = True
+        app_module.limiter.reset()
+
+        # 1. One-time idempotent schema init via direct URL + schema verification
+        db_mod.init_db()
+        ok, msg = db_backup.verify_postgres_schema(test_direct)
+        assert ok is True, msg
+
+        # Clean disposable test tables before running E2E flow
+        with db_mod.get_db() as conn:
+            conn.execute("TRUNCATE TABLE test_results, users, otp_codes, login_attempts RESTART IDENTITY CASCADE")
+
+        c = app_module.app.test_client()
+        _register_and_login(c, "neonuser", "neonuser@example.com", "NeonStrongPass10!")
+
+        # 2. Submit Ishihara, D-15, and Mosaic
+        t_csrf = _extract_csrf(c.get("/test").data)
+        ish_res = c.post(
+            "/ishihara-submit",
+            data={
+                "csrf_token": t_csrf,
+                "answersJson": json.dumps(
+                    [{"plateId": p["id"], "userAnswer": p["normal_answer"] or "0"} for p in app_module.ISHIHARA_PLATES[:10]]
+                ),
+            },
+            follow_redirects=False,
+        )
+        assert ish_res.status_code == 302
+        ish_pdf = c.get("/download-ishihara-report")
+        assert ish_pdf.status_code == 200
+        assert ish_pdf.data.startswith(b"%PDF-")
+
+        d_csrf = _extract_csrf(c.get("/d15").data)
+        d15_res = c.post(
+            "/submit-d15",
+            data={"csrf_token": d_csrf, "disc_order": json.dumps(list(range(16)))},
+            follow_redirects=False,
+        )
+        assert d15_res.status_code == 302
+        d15_pdf = c.get("/download-report")
+        assert d15_pdf.status_code == 200
+        assert d15_pdf.data.startswith(b"%PDF-")
+
+        m_csrf = _extract_csrf(c.get("/mosaic").data)
+        m_rounds = [
+            {
+                "id": p["id"],
+                "tiles": [
+                    {"color": t["color"], "assigned_group": t["true_group"]}
+                    for t in p["tiles"]
+                ],
+            }
+            for p in app_module.MOSAIC_PLATES
+        ]
+        mos_res = c.post(
+            "/submit-mosaic",
+            data={"csrf_token": m_csrf, "mosaicAnswersJson": json.dumps(m_rounds)},
+            follow_redirects=False,
+        )
+        assert mos_res.status_code == 302
+        mos_pdf = c.get("/download-mosaic-report")
+        assert mos_pdf.status_code == 200
+        assert mos_pdf.data.startswith(b"%PDF-")
+
+        # 3. Verify persistence across pool close/recreate (simulated restart)
+        db_mod.close_pg_pools()
+        reps = c.get("/reports")
+        assert reps.status_code == 200
+        assert b"Ishihara" in reps.data
+        assert b"D-15" in reps.data or b"Farnsworth" in reps.data
+        assert b"Mosaic" in reps.data
+
+        ur = c.get("/unified-report")
+        assert ur.status_code == 200
+        pdf = c.get("/download-unified-report")
+        assert pdf.status_code == 200
+        assert pdf.data.startswith(b"%PDF-")
+
+        # 4. User isolation check
+        other = app_module.app.test_client()
+        with db_mod.get_db() as conn:
+            rid = conn.execute("SELECT MAX(id) AS max_id FROM test_results").fetchone()["max_id"]
+        assert other.get(f"/report/{rid}").status_code == 404
+        assert c.get("/healthz").get_json()["backend"] == "postgresql"
+    finally:
+        db_mod.close_pg_pools()
+        app_module.app.config["DATABASE_URL"] = prev_db_url
+        app_module.app.config["DIRECT_DATABASE_URL"] = prev_direct_url

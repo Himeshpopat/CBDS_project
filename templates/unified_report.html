@@ -57,9 +57,9 @@
 
 {% block content %}
 <section class="hero">
-    <span class="eyebrow ur-hero-eyebrow">Cross-Test Clinical Synthesis</span>
+    <span class="eyebrow ur-hero-eyebrow">Cross-Test Screening Synthesis</span>
     <h1 class="ur-hero-h1" style="margin-bottom: 14px;">Unified Screening Report</h1>
-    <p class="disclaimer ur-hero-disclaimer" style="margin: 0 auto 24px;">Combines your latest Ishihara, Farnsworth D-15, and Mosaic screening outputs. Screening results are not a clinical diagnosis.</p>
+    <p class="disclaimer ur-hero-disclaimer" style="margin: 0 auto 24px;">Combines your latest Ishihara, Farnsworth D-15, and Mosaic screening outputs. Screening results are not a medical diagnosis.</p>
 
     <div class="ur-shell">
         <div class="glass-panel ur-banner">
@@ -76,6 +76,9 @@
                 <span><strong>Estimated Simulator Preset:</strong> {{ profile.simulator_preset.label }}</span>
                 {% endif %}
             </div>
+            <p style="margin: 12px 0 0; font-size: 12.5px; color: rgba(255,255,255,0.68); line-height: 1.5;">
+                <strong>Screening Limitations:</strong> Consumer sRGB displays are uncalibrated; Ishihara draws 10 plates, D-15 uses a double-anchored 14-movable-cap adaptation, and Mosaic is a non-isoluminant heuristic. Consult an optometrist or ophthalmologist for formal diagnosis.
+            </p>
         </div>
 
         {% if profile.inconclusive_notes %}
@@ -126,7 +129,7 @@
 
         <div class="ur-actions">
             {% if profile.has_data %}
-            <button type="button" data-href="{{ url_for('download_unified_report') }}">Download Unified Clinical PDF</button>
+            <button type="button" data-href="{{ url_for('download_unified_report') }}">Download Unified Screening PDF</button>
             <div class="ur-secondary-actions">
                 <button type="button" class="btn-outline-ur" data-href="{{ url_for('simulation') }}">Personalized Simulator</button>
                 <button type="button" class="btn-outline-ur" data-href="{{ url_for('reports') }}">My Reports</button>

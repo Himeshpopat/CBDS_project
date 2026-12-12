@@ -233,7 +233,7 @@ def build_pdf_buffer(report: dict, user_info: dict | None = None) -> io.BytesIO:
         [
             [
                 [
-                    Paragraph("CLINICAL SCREENING FINDING", diag_label_style),
+                    Paragraph("PRELIMINARY SCREENING FINDING", diag_label_style),
                     Paragraph(_escape_pdf_text(diagnosis), diag_value_style),
                 ]
             ]
@@ -489,7 +489,7 @@ def build_pdf_buffer(report: dict, user_info: dict | None = None) -> io.BytesIO:
             ["Agreement Level", str(prof.get("agreement_level", "-"))],
             ["Modalities Completed", f"{prof.get('completed_count', 0)} / 3"],
             ["Valid Modalities", f"{prof.get('valid_count', 0)} / {prof.get('completed_count', 0)}"],
-            ["Clinical Interpretation", Paragraph(_escape_pdf_text(prof.get("clinical_explanation", "")), advisory_style)],
+            ["Screening Summary", Paragraph(_escape_pdf_text(prof.get("clinical_explanation", "")), advisory_style)],
         ]
         if prof.get("missing_tests"):
             synth_rows.append(["Remaining Modalities", ", ".join(prof["missing_tests"])])
@@ -528,10 +528,13 @@ def build_pdf_buffer(report: dict, user_info: dict | None = None) -> io.BytesIO:
         [
             [
                 Paragraph(
-                    "<b>Clinical Advisory &amp; Disclaimer:</b> This automated screening report is "
-                    "generated for preliminary awareness and educational review only. Screen "
-                    "brightness, ambient lighting, and display calibration can influence results. "
-                    "For formal clinical diagnosis or occupational certification, please consult a "
+                    "<b>Screening Limitations &amp; Disclaimer:</b> This automated screening report is "
+                    "generated for preliminary awareness and educational review only. Consumer sRGB "
+                    "displays are uncalibrated, Ishihara uses a 10-plate draw, D-15 uses a "
+                    "double-anchored 14-movable-cap adaptation, and Mosaic uses a non-isoluminant "
+                    "hue-grouping heuristic. Screen brightness, ambient lighting, and display "
+                    "calibration can influence results. This report is not a medical diagnosis; for "
+                    "formal clinical evaluation or occupational certification, please consult a "
                     "licensed optometrist or ophthalmologist.",
                     advisory_style,
                 )

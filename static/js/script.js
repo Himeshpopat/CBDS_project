@@ -138,6 +138,16 @@ function loadPlate(index) {
   const plateImage = document.getElementById("plateImage");
   if (plateImage) {
     plateImage.src = "/static/images/" + plate.image;
+    plateImage.alt =
+      "Ishihara color vision screening plate " +
+      (index + 1) +
+      " of " +
+      PLATE_DATA.length;
+  }
+  const ishStatus = document.getElementById("ishiharaStatus");
+  if (ishStatus) {
+    ishStatus.textContent =
+      "Loaded Ishihara plate " + (index + 1) + " of " + PLATE_DATA.length + ".";
   }
 
   // Preload next plate image for instant transitions
@@ -313,6 +323,22 @@ function drawD15Diagram(canvasId, userOrder) {
 // =============================================================================
 // SECTION 3 — MOSAIC TEST (mosaic.html)
 // =============================================================================
+function _announceMosaic(msg) {
+  const statusEl = document.getElementById("mosaicStatus");
+  if (statusEl) statusEl.textContent = msg;
+}
+
+function _mosaicTileLabel(idx, grpIdx) {
+  const row = Math.floor(idx / 6) + 1;
+  const col = (idx % 6) + 1;
+  const plate = MOSAIC_DATA[mosaicIndex];
+  const grpName =
+    grpIdx !== -1 && plate && plate.group_labels && plate.group_labels[grpIdx]
+      ? "assigned to " + plate.group_labels[grpIdx]
+      : "unassigned";
+  return "Row " + row + ", Column " + col + ", " + grpName;
+}
+
 function mosaicLoadPlate(idx) {
   if (!MOSAIC_DATA || idx >= MOSAIC_DATA.length) return;
   const plate = MOSAIC_DATA[idx];
@@ -328,14 +354,29 @@ function mosaicLoadPlate(idx) {
   const board = document.getElementById("mosaicBoard");
   board.innerHTML = "";
   plate.tiles.forEach(function (tile, i) {
-    const div = document.createElement("div");
-    div.className = "m-tile";
-    div.style.background = tile.color;
-    div.dataset.idx = i;
-    div.addEventListener("click", function () {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "m-tile";
+    btn.style.background = tile.color;
+    btn.dataset.idx = i;
+    btn.setAttribute("aria-pressed", "false");
+    btn.setAttribute("aria-label", _mosaicTileLabel(i, -1));
+    btn.addEventListener("click", function () {
       mosaicTileTap(i);
     });
-    board.appendChild(div);
+    btn.addEventListener("keydown", function (e) {
+      let nextIdx = null;
+      if (e.key === "ArrowRight") nextIdx = (i + 1) % plate.tiles.length;
+      else if (e.key === "ArrowLeft") nextIdx = (i - 1 + plate.tiles.length) % plate.tiles.length;
+      else if (e.key === "ArrowDown" && i + 6 < plate.tiles.length) nextIdx = i + 6;
+      else if (e.key === "ArrowUp" && i - 6 >= 0) nextIdx = i - 6;
+      if (nextIdx !== null) {
+        e.preventDefault();
+        const target = board.querySelector('.m-tile[data-idx="' + nextIdx + '"]');
+        if (target) target.focus();
+      }
+    });
+    board.appendChild(btn);
   });
 
   const row = document.getElementById("groupRow");
@@ -345,9 +386,11 @@ function mosaicLoadPlate(idx) {
     btn.type = "button";
     btn.className = "group-btn";
     btn.dataset.gi = gi;
+    btn.setAttribute("aria-pressed", "false");
 
     const swatch = document.createElement("span");
     swatch.className = "swatch";
+    swatch.setAttribute("aria-hidden", "true");
     swatch.style.background = plate.group_swatches[gi];
 
     const labelNode = document.createTextNode(" " + label + " ");
@@ -365,16 +408,22 @@ function mosaicLoadPlate(idx) {
     });
     row.appendChild(btn);
   });
+  _announceMosaic("Loaded Mosaic round " + (idx + 1) + " of " + MOSAIC_DATA.length + ".");
 }
 
 function mosaicSelectGroup(gi) {
   mosaicActiveGrp = mosaicActiveGrp === gi ? null : gi;
   document.querySelectorAll(".group-btn").forEach(function (btn) {
-    btn.classList.toggle(
-      "active-group",
-      parseInt(btn.dataset.gi, 10) === mosaicActiveGrp
-    );
+    const active = parseInt(btn.dataset.gi, 10) === mosaicActiveGrp;
+    btn.classList.toggle("active-group", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
   });
+  const plate = MOSAIC_DATA[mosaicIndex];
+  if (mosaicActiveGrp !== null && plate && plate.group_labels[mosaicActiveGrp]) {
+    _announceMosaic("Selected group " + plate.group_labels[mosaicActiveGrp] + ".");
+  } else {
+    _announceMosaic("Cleared active group selection.");
+  }
 }
 
 function mosaicTileTap(idx) {
@@ -384,6 +433,9 @@ function mosaicTileTap(idx) {
       mosaicTileState[idx] = -1;
       mosaicRefreshTile(idx);
       mosaicUpdateCount(oldGrp);
+      _announceMosaic("Cleared tile assignment.");
+    } else {
+      _announceMosaic("Select a color group first before assigning tiles.");
     }
     return;
   }
@@ -396,6 +448,7 @@ function mosaicTileTap(idx) {
     mosaicUpdateCount(prev);
   }
   mosaicUpdateCount(mosaicActiveGrp);
+  _announceMosaic(_mosaicTileLabel(idx, mosaicActiveGrp));
 }
 
 function mosaicRefreshTile(idx) {
@@ -411,6 +464,8 @@ function mosaicRefreshTile(idx) {
   if (mosaicActiveGrp !== null && mosaicTileState[idx] === mosaicActiveGrp) {
     tile.classList.add("selected");
   }
+  tile.setAttribute("aria-pressed", grp !== -1 ? "true" : "false");
+  tile.setAttribute("aria-label", _mosaicTileLabel(idx, grp));
 }
 
 function mosaicUpdateCount(gi) {
@@ -425,16 +480,20 @@ function mosaicReset() {
   mosaicActiveGrp = null;
   const count = mosaicTileState.length || 36;
   mosaicTileState = new Array(count).fill(-1);
-  document.querySelectorAll(".m-tile").forEach(function (tile) {
+  document.querySelectorAll(".m-tile").forEach(function (tile, idx) {
     tile.className = "m-tile";
+    tile.setAttribute("aria-pressed", "false");
+    tile.setAttribute("aria-label", _mosaicTileLabel(idx, -1));
   });
   document.querySelectorAll(".group-btn").forEach(function (btn) {
     btn.classList.remove("active-group");
+    btn.setAttribute("aria-pressed", "false");
   });
   for (let g = 0; g < 4; g++) {
     const badge = document.getElementById("gc-" + g);
     if (badge) badge.textContent = "0";
   }
+  _announceMosaic("Mosaic round reset. All tiles unassigned.");
 }
 
 function mosaicSubmitRound() {

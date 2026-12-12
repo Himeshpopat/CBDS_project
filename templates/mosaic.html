@@ -38,6 +38,12 @@
         border: 3px solid transparent;
         transition: transform 0.15s ease, border-color 0.15s ease;
         box-sizing: border-box;
+        padding: 0;
+    }
+
+    .m-tile:focus-visible {
+        outline: 3px solid #4facfe;
+        outline-offset: 2px;
     }
 
     .m-tile:hover { transform: scale(1.08); }
@@ -142,13 +148,14 @@
 
 {% block content %}
 <section class="hero ishihara-page test-hero">
-    <span class="eyebrow" id="questionCount">Round 1 of {{ total_questions }}</span>
+    <span class="eyebrow" id="questionCount" aria-live="polite">Round 1 of {{ total_questions }}</span>
     <h1 class="test-heading-gap">Mosaic Test</h1>
     {% include "_display_readiness.html" %}
+    <div id="mosaicStatus" class="sr-only" aria-live="polite"></div>
 
     <div class="mosaic-console">
         <div class="mosaic-board-wrap">
-            <div id="mosaicBoard"></div>
+            <div id="mosaicBoard" role="group" aria-label="6 by 6 Mosaic color tile grid"></div>
         </div>
 
         <div class="glass-panel mosaic-panel">
@@ -156,7 +163,7 @@
                 <strong>How to play:</strong> Select a color group below, then tap all tiles on the grid that belong to that hue family.
             </p>
 
-            <div class="group-row" id="groupRow"></div>
+            <div class="group-row" id="groupRow" role="group" aria-label="Color family groups"></div>
 
             <div class="mosaic-actions">
                 <button type="button" class="action-btn" id="mosaicResetBtn">↺ Reset</button>
