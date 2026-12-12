@@ -475,8 +475,12 @@ downloadable PDF reports.{% endblock %}
         </div>
         {% else %}
         <div class="empty-state">
+            {% if not session.get('user_id') and unified_profile and unified_profile.has_data %}
+            <p style="margin-bottom: 18px;">Your current session results are summarized in the Unified Screening Profile above. Log in or create an account to save permanent history across sessions.</p>
+            {% else %}
             <p style="margin-bottom: 18px;">No reports yet. Complete an Ishihara, D-15, or Mosaic test to see your
                 results here.</p>
+            {% endif %}
             <div class="empty-actions">
                 <button type="button" data-href="{{ url_for('test') }}"
                     style="padding: 10px 22px; font-size: 14px;">Take Ishihara Test</button>

@@ -400,6 +400,8 @@ def _is_ip_locked(conn, ip_addr: str, now: datetime) -> bool:
 
 
 def _record_failed_ip_attempt(conn, ip_addr: str, now: datetime) -> None:
+    stale_cutoff = (now - timedelta(hours=24)).isoformat()
+    conn.execute("DELETE FROM login_attempts WHERE last_attempt_at < %s", (stale_cutoff,))
     row = conn.execute(
         "SELECT failed_count FROM login_attempts WHERE ip = %s", (ip_addr,)
     ).fetchone()

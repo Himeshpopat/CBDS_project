@@ -1083,6 +1083,9 @@ body.bw-mode .mobile-mode-btn .icon-sun {
 /* ================= RESPONSIVE ================= */
 
 @media (max-width: 768px) {
+  body {
+    background-attachment: scroll;
+  }
   .main-nav {
     box-sizing: border-box;
     width: 100%;

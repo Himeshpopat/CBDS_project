@@ -203,6 +203,16 @@ function nextQuestion() {
     answerInput.focus();
     return;
   }
+  if (!/^\d+$/.test(userAnswer)) {
+    const errEl = document.getElementById("ishiharaError");
+    if (errEl) {
+      errEl.textContent =
+        "Please enter digits only (type 0 if you cannot see any number).";
+      errEl.style.display = "block";
+    }
+    answerInput.focus();
+    return;
+  }
 
   const plate = PLATE_DATA[currentQuestion];
   userAnswers.push({
@@ -498,6 +508,19 @@ function mosaicReset() {
 
 function mosaicSubmitRound() {
   const plate = MOSAIC_DATA[mosaicIndex];
+  const anyAssigned = mosaicTileState.some(function (g) {
+    return g !== -1;
+  });
+  if (!anyAssigned) {
+    if (
+      !window.confirm(
+        "No tiles are assigned in this round. Submit an unassigned round anyway?"
+      )
+    ) {
+      _announceMosaic("Submission cancelled. Select a color group and assign tiles.");
+      return;
+    }
+  }
   const tileRecords = plate.tiles.map(function (tile, i) {
     return {
       tile_idx: i,

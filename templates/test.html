@@ -12,7 +12,7 @@
 
   <div class="glass-panel ishihara-stage">
     <div class="plate-frame">
-      <img id="plateImage" src="{{ url_for('static', filename='images/' + (plates[0].image if plates else 'plate1.png')) }}" width="280" alt="Ishihara Plate">
+      <img id="plateImage" src="{{ url_for('static', filename='images/' + (plates[0].image if plates else 'plate1.png')) }}" width="280" height="280" fetchpriority="high" decoding="async" alt="Ishihara Plate">
     </div>
 
     <div class="ishihara-controls">

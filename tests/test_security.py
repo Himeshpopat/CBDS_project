@@ -1094,6 +1094,42 @@ def test_postgres_init_requires_direct_database_url(monkeypatch):
         db_mod.init_db()
 
 
+def test_d15_reversed_and_screening_signal_classification(client):
+    # Reversed arrangement (TES=26, cross<=1) must be flagged Inconclusive, never Borderline
+    rev_summary = app_module.score_d15([0] + list(range(14, 0, -1)) + [15])
+    rev_diag = app_module.diagnose_d15(rev_summary)
+    assert "Inconclusive" in rev_diag
+
+    # High non-crossing error (error > 4, cross == 0) must not say Mild
+    high_non_cross = app_module.diagnose_d15(
+        {"total_error_score": 10, "crossings": 0, "confusion_axis": None, "axis_crossings": {}}
+    )
+    assert "Significant Arrangement Deviation" in high_non_cross
+
+    # Severe crossings use screening-signal wording rather than clinical "Blind" diagnosis
+    sev_protan = app_module.diagnose_d15(
+        {
+            "total_error_score": 28,
+            "crossings": 3,
+            "confusion_axis": "Protan",
+            "axis_crossings": {"Protan": 3, "Deutan": 0, "Tritan": 0},
+        }
+    )
+    assert "Severe Protan Screening Signal" in sev_protan
+    assert "Blind" not in sev_protan
+
+    # Guest /result includes Unified Report button & Screening Limitations spacing
+    d_csrf = _extract_csrf(client.get("/d15").data)
+    res = client.post(
+        "/submit-d15",
+        data={"csrf_token": d_csrf, "disc_order": json.dumps(list(range(16)))},
+        follow_redirects=True,
+    )
+    assert res.status_code == 200
+    assert b"/unified-report" in res.data
+    assert b"Screening Limitations:" in res.data
+
+
 def test_neon_postgres_end_to_end_when_configured():
     """
     Run full end-to-end integration against a disposable Neon test branch/database

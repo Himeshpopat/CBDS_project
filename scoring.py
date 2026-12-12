@@ -696,7 +696,7 @@ def score_d15(user_order: list) -> dict:
 
 
 def diagnose_d15(summary: dict) -> str:
-    """Produce a diagnosis from the D-15 scoring summary."""
+    """Produce a non-diagnostic screening finding from the D-15 scoring summary."""
     error = summary.get("total_error_score", 0)
     cross = summary.get("crossings", 0)
     axis = summary.get("confusion_axis")
@@ -708,6 +708,9 @@ def diagnose_d15(summary: dict) -> str:
     if error <= 4 and cross == 0:
         return "Near Normal Color Vision (Minor Arrangement Errors)"
 
+    if error >= 16 and cross <= 1:
+        return "Test Inconclusive (High Arrangement Error / Possible Reversed Sequence — Please Retest)"
+
     if cross == 1:
         if axis == "Protan":
             return "Borderline — Possible Mild Protanomaly (Weak Red Sensitivity)"
@@ -717,6 +720,9 @@ def diagnose_d15(summary: dict) -> str:
             return "Borderline — Possible Mild Tritanomaly (Weak Blue-Yellow Sensitivity)"
         return "Borderline Color Vision — Single Confusion-Axis Crossing Detected"
 
+    if cross == 0 and error > 4:
+        return "Significant Arrangement Deviation (Axis Unclear — Retesting Recommended)"
+
     protan_cross = ac.get("Protan", 0)
     deutan_cross = ac.get("Deutan", 0)
     tritan_cross = ac.get("Tritan", 0)
@@ -724,23 +730,23 @@ def diagnose_d15(summary: dict) -> str:
 
     if axis == "Protan":
         if protan_cross >= severe_thresh:
-            return "Protanopia (Severe Red-Green Deficiency — Red Blind)"
-        return "Protanomaly (Moderate Red-Green Deficiency — Red Weak)"
+            return "Severe Protan Screening Signal (Strong Red-Green Axis)"
+        return "Moderate Protan Screening Signal (Red-Green Axis)"
 
     if axis == "Deutan":
         if deutan_cross >= severe_thresh:
-            return "Deuteranopia (Severe Red-Green Deficiency — Green Blind)"
-        return "Deuteranomaly (Moderate Red-Green Deficiency — Green Weak)"
+            return "Severe Deutan Screening Signal (Strong Red-Green Axis)"
+        return "Moderate Deutan Screening Signal (Red-Green Axis)"
 
     if axis == "Tritan":
         if tritan_cross >= severe_thresh:
-            return "Tritanopia (Severe Blue-Yellow Deficiency — Blue Blind)"
-        return "Tritanomaly (Moderate Blue-Yellow Deficiency — Blue Weak)"
+            return "Severe Tritan Screening Signal (Strong Blue-Yellow Axis)"
+        return "Moderate Tritan Screening Signal (Blue-Yellow Axis)"
 
     if cross >= 4:
-        return "General Color Vision Deficiency"
+        return "General Color Vision Screening Signal (Multiple Axes)"
 
-    return "Mild Color Vision Anomaly — Axis Unclear; Clinical Evaluation Recommended"
+    return "Mild Color Vision Screening Signal — Axis Unclear; Retesting Recommended"
 
 
 # ---- Mosaic Color Test configuration ----

@@ -136,6 +136,8 @@ def _exempt_static_and_health_requests() -> bool:
 @app.before_request
 def _verify_active_session():
     """Ensure logged-in sessions still match DB user & session_version."""
+    if request.endpoint in ("static", "favicon", "healthz", "robots_txt", "sitemap_xml") or request.path.startswith("/static/"):
+        return
     user_id = session.get("user_id")
     if user_id is None:
         return
@@ -203,8 +205,11 @@ def _set_security_headers(response):
         response.headers["Strict-Transport-Security"] = (
             "max-age=31536000; includeSubDomains"
         )
-    if request.path.startswith("/static/") and request.args.get("v"):
-        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    if request.path.startswith("/static/"):
+        if request.args.get("v"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            response.headers["Cache-Control"] = "public, max-age=86400"
     elif any(request.path.startswith(p) for p in SENSITIVE_PATH_PREFIXES):
         response.headers["Cache-Control"] = (
             "no-store, no-cache, must-revalidate, private"
@@ -230,7 +235,7 @@ def _set_security_headers(response):
         ):
             raw_body = response.get_data()
             if len(raw_body) > 512:
-                gz_body = _gzip.compress(raw_body, compresslevel=5)
+                gz_body = _gzip.compress(raw_body, compresslevel=4)
                 if len(gz_body) < len(raw_body):
                     response.set_data(gz_body)
                     response.headers["Content-Encoding"] = "gzip"

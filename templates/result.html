@@ -310,12 +310,14 @@
             <div class="result-secondary-actions">
                 {% if session.get('user_id') %}
                 <button type="button" class="btn-secondary-outline" data-href="{{ url_for('reports') }}">My Reports</button>
+                {% else %}
+                <button type="button" class="btn-secondary-outline" data-href="{{ url_for('unified_report') }}">Unified Report</button>
                 {% endif %}
                 <button type="button" class="btn-secondary-outline" data-href="{{ url_for('index') }}">Go to Home</button>
             </div>
         </div>
 
-        <div class="result-meta" style="padding: 12px 16px; border-radius: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); text-align: left; font-size: 13px; line-height: 1.55;">
+        <div class="result-meta" style="margin-top: 24px; padding: 12px 16px; border-radius: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); text-align: left; font-size: 13px; line-height: 1.55;">
             <strong>Screening Limitations:</strong>
             {% if report.kind == 'ishihara' %}
             This test uses a 10-plate randomized web draw on an uncalibrated consumer sRGB display. Results reflect preliminary red-green screening only and do not constitute a clinical diagnosis.
