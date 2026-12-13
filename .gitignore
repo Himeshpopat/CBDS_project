@@ -23,3 +23,13 @@ env/
 .pytest_cache/
 .coverage
 htmlcov/
+playwright-report/
+test-results/
+node_modules/
+
+# Runtime logs, backups & OS files
+logs/
+*.log
+backups/
+.DS_Store
+Thumbs.db

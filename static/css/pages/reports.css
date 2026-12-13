@@ -126,6 +126,11 @@
         flex-wrap: wrap;
     }
 
+    .empty-actions button {
+        width: 210px;
+        max-width: 100%;
+    }
+
     .badge {
         display: inline-block;
         padding: 4px 11px;
@@ -159,6 +164,10 @@
     .reports-h1 {
         margin-top: 10px;
         margin-bottom: 34px;
+    }
+
+    .reports-h1-guest {
+        font-size: clamp(1.42rem, 3.8vw, 2.35rem);
     }
 
     .ur-summary-card {

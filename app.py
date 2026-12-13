@@ -166,6 +166,7 @@ def _verify_active_session():
 
 
 _STATIC_MTIME_CACHE: dict[str, int] = {}
+_STATIC_GZIP_CACHE: dict[tuple[str, int, int], bytes] = {}
 _COMPRESSIBLE_STATIC_TYPES = frozenset(
     {"text/css", "text/javascript", "application/javascript", "image/svg+xml"}
 )
@@ -262,8 +263,19 @@ def _set_security_headers(response):
         ):
             raw_body = response.get_data()
             if len(raw_body) > 512:
-                gz_body = _gzip.compress(raw_body, compresslevel=4)
-                if len(gz_body) < len(raw_body):
+                gz_body = None
+                is_static = request.path.startswith("/static/") and not app.debug
+                if is_static:
+                    rel_name = request.path[len("/static/") :]
+                    gz_key = (rel_name, _STATIC_MTIME_CACHE.get(rel_name, 0), len(raw_body))
+                    gz_body = _STATIC_GZIP_CACHE.get(gz_key)
+                if gz_body is None:
+                    compressed = _gzip.compress(raw_body, compresslevel=4)
+                    if len(compressed) < len(raw_body):
+                        gz_body = compressed
+                        if is_static and len(_STATIC_GZIP_CACHE) < 64:
+                            _STATIC_GZIP_CACHE[gz_key] = gz_body
+                if gz_body is not None:
                     response.set_data(gz_body)
                     response.headers["Content-Encoding"] = "gzip"
                     response.headers["Vary"] = "Accept-Encoding"

@@ -18,7 +18,7 @@ downloadable PDF reports.{% endblock %}
     {% endif %}
     {% endwith %}
 
-    <h1 class="reports-h1">Reports &amp; Analytics</h1>
+    <h1 class="reports-h1{% if not session.get('user_id') %} reports-h1-guest{% endif %}">Reports &amp; Analytics</h1>
 
     <div class="stats-grid">
         <div class="glass-panel stat-card">

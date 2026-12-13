@@ -171,7 +171,6 @@ CBDS/
 ├── pdf_reports.py           # In-memory ReportLab screening PDF generator
 ├── Procfile                 # Production Gunicorn start command
 ├── requirements.txt         # Pinned Python dependencies
-├── queries.sql              # Reference SQL queries & view definition
 ├── .env.example             # Environment variable template (placeholders only)
 ├── .gitignore               # Excludes .env, *.db, caches, and virtualenvs
 ├── SECURITY.md              # Security architecture, controls & deployment checklist

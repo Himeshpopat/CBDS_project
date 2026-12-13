@@ -34,4 +34,5 @@
 
 {% block scripts %}
 <script type="application/json" id="plate-data">{{ plates | tojson }}</script>
+<script src="{{ url_for('static', filename='js/readiness.js') }}" defer></script>
 {% endblock %}
