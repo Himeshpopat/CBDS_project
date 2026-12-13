@@ -4,149 +4,13 @@
 {% block meta_description %}Learn about Protanopia, Deuteranopia, and Tritanopia, color vision screening methods, and aggregated community screening statistics.{% endblock %}
 
 {% block head_extra %}
-<style>
-    .about-hero {
-        width: min(92%, 1100px);
-        margin: 32px auto 32px;
-    }
-
-    .about-cards-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 20px;
-        text-align: left;
-        margin-bottom: 30px;
-    }
-
-    .about-card {
-        padding: 26px 28px;
-        border-radius: 20px;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        transition: transform 0.2s ease, border-color 0.2s ease;
-    }
-
-    .about-card:hover {
-        transform: translateY(-3px);
-        border-color: rgba(79, 172, 254, 0.45);
-    }
-
-    .about-card-head {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-    }
-
-    .about-card-icon {
-        width: 38px;
-        height: 38px;
-        border-radius: 11px;
-        background: linear-gradient(135deg, rgba(255, 81, 47, 0.2), rgba(221, 36, 118, 0.2));
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 19px;
-        flex-shrink: 0;
-    }
-
-    .about-card h2 { margin: 0; font-size: 18px; color: #ffc83c; letter-spacing: 0.3px; }
-    .about-card p { font-size: 14.5px; line-height: 1.65; opacity: 0.9; margin: 0; }
-
-    .about-types-list {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        font-size: 14.5px;
-        line-height: 1.5;
-        color: rgba(255, 255, 255, 0.88);
-    }
-
-    .global-stats-card { padding: 28px 32px; text-align: left; }
-
-    .global-stats-header {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: 8px 18px;
-        margin-bottom: 22px;
-        padding-bottom: 14px;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-    }
-
-    .global-stats-header h2 { margin: 0; font-size: 20px; color: #ffc83c; }
-    .global-stats-sub { font-size: 14.5px; margin: 0; color: rgba(255, 255, 255, 0.82); }
-
-    .global-stats-body {
-        display: grid;
-        grid-template-columns: 240px 1fr;
-        gap: 28px;
-        align-items: center;
-    }
-
-    .global-chart-wrap {
-        position: relative;
-        height: 230px;
-        width: 100%;
-        margin: 0 auto;
-    }
-
-    .global-stats-legend {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px 14px;
-        text-align: left;
-        width: 100%;
-    }
-
-    .legend-item {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        width: 100%;
-        min-height: 42px;
-        overflow: visible;
-        padding: 9px 13px;
-        border-radius: 12px;
-        background: rgba(255, 255, 255, 0.045);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        font-size: 13px;
-        font-weight: 500;
-        line-height: 1.38;
-        color: rgba(255, 255, 255, 0.92);
-        text-align: left;
-        cursor: pointer;
-        transition: background-color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
-    }
-
-    .legend-item::before { display: none; }
-    .legend-item:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(79, 172, 254, 0.45); transform: none; box-shadow: none; }
-    .legend-item.is-hidden { opacity: 0.42; text-decoration: line-through; }
-    .legend-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-    .legend-dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
-    .legend-count { font-weight: 700; color: #ffc83c; white-space: nowrap; flex-shrink: 0; font-variant-numeric: tabular-nums; }
-
-    @media(max-width: 900px) {
-        .global-stats-body { grid-template-columns: 1fr; }
-    }
-
-    @media(max-width: 680px) {
-        .about-cards-grid,
-        .global-stats-legend { grid-template-columns: 1fr; }
-        .about-card { padding: 18px 16px; }
-        .global-stats-card { padding: 20px 16px; }
-        .global-chart-wrap { height: 200px; }
-    }
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/pages/about.css') }}">
 {% endblock %}
 
 {% block content %}
 <section class="hero about-hero">
     <h1>About Color Vision Deficiency</h1>
-    <p class="page-subtitle" style="margin: 18px auto 36px;">Understanding cone-cell color perception, color vision screening methods, and aggregated community results.</p>
+    <p class="page-subtitle su-9">Understanding cone-cell color perception, color vision screening methods, and aggregated community results.</p>
 
     <div class="about-cards-grid">
         <div class="glass-panel about-card">
@@ -192,6 +56,22 @@
         </div>
     </div>
 
+    <div class="glass-panel about-card" id="methodology">
+        <div class="about-card-head">
+            <div class="about-card-icon">📋</div>
+            <h2>Scoring Methodology</h2>
+        </div>
+        <p>
+            <strong>What is scored.</strong> Ishihara answers are compared on the server with a plate key (normal reading versus red-green deficient reading) and a control plate that must be read correctly for the result to count. The D-15 arrangement is scored by an error total (the step distance between neighbouring caps beyond one) and by counting steps that jump between the poles of the Protan, Deutan and Tritan confusion axes. Mosaic scores the share of tiles grouped correctly, with a control round and confusion-pair rates for red-green and blue-yellow.
+        </p>
+        <p>
+            <strong>Sources.</strong> Ishihara, <em>Tests for Colour-Blindness</em> (answer key); Farnsworth, <em>The Farnsworth Dichotomous Test for Color Blindness, Panel D-15</em>; Vingrys and King-Smith (1988), quantitative scoring of the D-15 and its confusion axes; Machado, Oliveira and Fernandes (2009) for the simulator. The D-15 error total here is a simplified cap-number version, not the colorimetric score from the original paper. The Mosaic test is a custom heuristic with no published norms.
+        </p>
+        <p>
+            <strong>Limits.</strong> Screens are not calibrated, so brightness, white point and colour filters change what you see. This is screening, not diagnosis, and it has not been validated against clinical testing, so no accuracy figures are claimed. Only an eye-care professional can diagnose a colour vision deficiency.
+        </p>
+    </div>
+
     <div class="glass-panel global-stats-card">
         <div class="global-stats-header">
             <h2>Global Screening Statistics</h2>
@@ -201,7 +81,7 @@
             <div class="global-chart-wrap">
                 <canvas id="globalStatsChart" role="img" aria-label="Global screening diagnosis distribution doughnut chart"></canvas>
             </div>
-            <div id="globalStatsLegend" class="global-stats-legend" aria-label="Diagnosis breakdown"></div>
+            <div id="globalStatsLegend" class="global-stats-legend" role="group" aria-label="Diagnosis breakdown"></div>
         </div>
         <script type="application/json" id="global-stats-data">{{ global_stats | tojson }}</script>
     </div>

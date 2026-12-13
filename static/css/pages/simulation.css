@@ -1,0 +1,313 @@
+    .sim-wrapper {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 26px;
+        margin: 38px auto 38px;
+    }
+
+    .sim-header .eyebrow {
+        margin-bottom: 14px;
+    }
+
+    .sim-header h1 {
+        margin-top: 6px;
+        margin-bottom: 8px;
+    }
+
+    .sim-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 16px;
+        width: 100%;
+        padding: 16px 24px;
+        border-radius: 18px;
+    }
+
+    .upload-btn-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 11px 20px;
+        border-radius: 30px;
+        border: 1.5px dashed rgba(255, 255, 255, 0.45);
+        cursor: pointer;
+        font-size: 14.5px;
+        font-weight: 600;
+        transition: background-color 0.2s, border-color 0.2s;
+    }
+
+    .upload-btn-label:hover {
+        background: rgba(255, 255, 255, 0.1);
+        border-color: #4facfe;
+    }
+
+    .sim-select-wrap {
+        position: relative;
+        min-width: 245px;
+    }
+
+    .sim-select-trigger {
+        width: 100%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 11px 36px;
+        border-radius: 30px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        font-size: 14.5px;
+        font-weight: 600;
+        font-family: inherit;
+        color: #162a38;
+        background: rgba(255, 255, 255, 0.95);
+        background-image: none;
+        cursor: pointer;
+        box-shadow: none;
+        position: relative;
+        box-sizing: border-box;
+        white-space: nowrap;
+    }
+
+    .sim-select-trigger:hover {
+        transform: none;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+        background: #fff;
+    }
+
+    .sim-select-trigger svg {
+        position: absolute;
+        right: 14px;
+        top: 50%;
+        transform: translateY(-50%);
+        transition: transform 0.2s ease;
+        pointer-events: none;
+    }
+
+    .sim-select-wrap.is-open .sim-select-trigger svg {
+        transform: translateY(-50%) rotate(180deg);
+    }
+
+    .sim-select-menu {
+        display: none;
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 50%;
+        transform: translateX(-50%);
+        min-width: 100%;
+        width: max-content;
+        max-width: calc(100vw - 36px);
+        margin: 0;
+        padding: 6px;
+        list-style: none;
+        border-radius: 14px;
+        background: rgba(16, 32, 44, 0.98);
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+        z-index: 60;
+        box-sizing: border-box;
+    }
+
+    .sim-select-wrap.is-open .sim-select-menu {
+        display: block;
+    }
+
+    .sim-select-option {
+        padding: 10px 16px;
+        border-radius: 9px;
+        font-size: 14px;
+        font-weight: 500;
+        color: rgba(255, 255, 255, 0.9);
+        text-align: center;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .sim-select-option:hover,
+    .sim-select-option.is-selected {
+        background: rgba(79, 172, 254, 0.22);
+        color: #fff;
+        font-weight: 600;
+    }
+
+    body.bw-mode .sim-select-trigger {
+        background: #eee !important;
+        color: #111 !important;
+        border-color: #666 !important;
+    }
+
+    body.bw-mode .sim-select-menu {
+        background: #141414;
+        border-color: #444;
+    }
+
+    .sim-btn { padding: 11px 24px; font-size: 14.5px; }
+
+    .image-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        width: 100%;
+    }
+
+    .image-box {
+        padding: 20px;
+        height: clamp(250px, 42vh, 360px);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        position: relative;
+    }
+
+    .sim-severity-bar {
+        display: none;
+        width: 100%;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        padding-top: 12px;
+        margin-top: 4px;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        flex-wrap: wrap;
+    }
+
+    .sim-severity-bar.is-visible {
+        display: flex;
+    }
+
+    .sim-severity-label {
+        font-size: 13px;
+        font-weight: 600;
+        color: #ffc83c;
+        min-width: 195px;
+        text-align: center;
+    }
+
+    .sim-severity-slider {
+        flex: 1;
+        max-width: 280px;
+        min-width: 160px;
+        margin: 0;
+        padding: 0;
+        accent-color: #4facfe;
+        cursor: pointer;
+    }
+
+    .sim-profile-banner {
+        width: 100%;
+        padding: 14px 18px;
+        border-radius: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+        text-align: left;
+        box-sizing: border-box;
+    }
+
+    .sim-profile-text {
+        flex: 1;
+        min-width: 210px;
+    }
+
+    .sim-profile-title {
+        font-size: 14.5px;
+        font-weight: 700;
+        color: #ffc83c;
+        margin: 0 0 4px;
+        line-height: 1.35;
+    }
+
+    .sim-profile-note {
+        font-size: 13px;
+        color: rgba(255, 255, 255, 0.78);
+        margin: 0;
+        line-height: 1.45;
+    }
+
+    .sim-profile-btn {
+        padding: 9px 18px;
+        font-size: 13.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        border-radius: 12px;
+    }
+
+    .image-box h3 {
+        margin: 0;
+        font-size: 14px;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: #ffc83c;
+    }
+
+    .image-preview-area {
+        flex: 1;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        margin-top: 8px;
+        border-radius: 12px;
+        background: rgba(0, 0, 0, 0.2);
+        border: 1px dashed rgba(255, 255, 255, 0.12);
+        position: relative;
+    }
+
+    .image-preview-area img {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+        border-radius: 8px;
+    }
+
+    .image-preview-area img:not([src]),
+    .image-preview-area img[src=""] { display: none; }
+
+    @media (max-width: 768px) {
+        .sim-wrapper {
+            margin: 24px auto 28px;
+            gap: 22px;
+        }
+        .sim-header .eyebrow { margin-bottom: 12px; }
+        .sim-wrapper h1 {
+            font-size: clamp(1.32rem, 5.4vw, 1.68rem);
+            white-space: nowrap;
+            letter-spacing: 0.3px;
+            margin-top: 4px;
+            margin-bottom: 6px;
+        }
+        .image-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+        .sim-toolbar {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr);
+            padding: 12px 10px;
+            gap: 8px;
+            align-items: center;
+        }
+        .upload-btn-label {
+            padding: 9px 10px;
+            font-size: clamp(11px, 2.9vw, 12.5px);
+            white-space: nowrap;
+            justify-content: center;
+        }
+        .sim-select-wrap { min-width: 0; width: 100%; }
+        .sim-select-trigger { padding: 9px 26px 9px 10px; font-size: clamp(10.8px, 2.85vw, 13px); }
+        .sim-select-trigger svg { right: 10px; }
+        .sim-select-menu { left: auto; right: 0; transform: none; }
+        .sim-severity-bar { grid-column: 1 / -1; flex-direction: column; gap: 8px; }
+        .sim-severity-slider { width: 100%; max-width: 100%; }
+        .sim-profile-banner { padding: 14px 14px; gap: 12px; }
+        .sim-profile-text { min-width: 0; width: 100%; }
+        .sim-profile-title { font-size: 14px; }
+        .sim-profile-note { font-size: 12.5px; }
+        .sim-profile-btn { width: 100%; padding: 10px 14px; font-size: 13.5px; border-radius: 10px; }
+        .image-box { height: 210px; padding: 14px; }
+    }

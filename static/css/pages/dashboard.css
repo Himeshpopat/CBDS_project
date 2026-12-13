@@ -1,0 +1,193 @@
+    .dash-hero {
+        width: min(92%, 1100px);
+        margin: 32px auto 32px;
+    }
+
+    .dash-top-row {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px 20px;
+        margin-bottom: 24px;
+        text-align: left;
+    }
+
+    .dash-top-row h1 {
+        margin-bottom: 10px;
+        text-align: left;
+    }
+
+    .dash-top-row p {
+        margin-bottom: 0;
+    }
+
+    .dashboard-grid.compact-row {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 18px;
+        width: 100%;
+        margin: 28px 0 0;
+    }
+
+    .guest-dash-card {
+        max-width: 680px;
+        margin: 0 auto;
+        padding: 36px 34px;
+        text-align: center;
+    }
+
+    .guest-dash-card h2 {
+        margin: 0 0 12px;
+        font-size: 22px;
+        color: #ffc83c;
+    }
+
+    .guest-dash-actions {
+        display: flex;
+        gap: 14px;
+        justify-content: center;
+        flex-wrap: wrap;
+        margin-top: 24px;
+    }
+
+    .btn-outline-dash {
+        background: transparent;
+        border: 2px solid rgba(255, 255, 255, 0.35);
+        color: #fff;
+    }
+
+    .btn-outline-dash:hover {
+        background: rgba(255, 255, 255, 0.1);
+        box-shadow: none;
+    }
+
+    .card {
+        padding: 30px 14px;
+        border-radius: 18px;
+        background: rgba(20, 39, 52, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+        cursor: pointer;
+        font-size: 16px;
+        font-weight: 700;
+        position: relative;
+        overflow: hidden;
+        transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+        text-align: center;
+    }
+
+    .card:hover {
+        transform: translateY(-4px);
+        background: rgba(28, 52, 68, 0.84);
+        border-color: rgba(79, 172, 254, 0.6);
+    }
+
+    .icon {
+        font-size: 34px;
+        margin-bottom: 8px;
+    }
+
+    .gif {
+        width: 38px;
+        height: 38px;
+    }
+
+    .history-panel {
+        padding: 14px 20px;
+        margin: 0 auto;
+    }
+
+    .history-panel th,
+    .history-panel td {
+        padding: 8px 12px;
+        font-size: 14px;
+    }
+
+    .history-panel th:first-child,
+    .history-panel td:first-child {
+        white-space: nowrap;
+    }
+
+    @media(max-width: 900px) {
+        .dashboard-grid.compact-row {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media(max-width: 600px) {
+        .dash-hero {
+            width: 94%;
+            margin: 18px auto 24px;
+        }
+
+        .dash-top-row {
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+
+        .dash-top-row .eyebrow {
+            margin-bottom: 10px;
+        }
+
+        .dash-top-row h1 {
+            text-align: center;
+            margin-bottom: 12px;
+            line-height: 1.2;
+        }
+
+        .dash-top-row p {
+            margin-bottom: 16px;
+            line-height: 1.5;
+        }
+
+        .dashboard-grid.compact-row {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .card {
+            padding: 20px 10px;
+            font-size: 14.5px;
+        }
+
+        .icon {
+            font-size: 28px;
+            margin-bottom: 6px;
+        }
+
+        .gif {
+            width: 32px;
+            height: 32px;
+        }
+
+        .guest-dash-card {
+            padding: 24px 16px;
+        }
+
+        .guest-dash-actions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .guest-dash-actions button {
+            width: 100%;
+            padding: 11px 10px;
+            font-size: 14px;
+            white-space: nowrap;
+        }
+
+        .history-panel {
+            padding: 12px 12px;
+        }
+
+        .history-panel th,
+        .history-panel td {
+            padding: 8px 8px;
+            font-size: 13px;
+        }
+    }

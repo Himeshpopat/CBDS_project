@@ -1,0 +1,11 @@
+    .privacy-card {
+        padding: 28px 30px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        line-height: 1.65;
+        overflow-wrap: anywhere;
+    }
+    @media (max-width: 640px) {
+        .privacy-card { padding: 20px 18px; }
+    }

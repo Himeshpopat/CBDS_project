@@ -6,112 +6,13 @@
 
 {% block head_extra %}
 <meta name="csrf-token" content="{{ csrf_token() }}">
-<style>
-    .signup-hero { width: min(92%, 560px); }
-
-    .step-indicator {
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        gap: 0;
-        margin-bottom: 10px;
-    }
-
-    .step-dot {
-        width: 30px; height: 30px;
-        border-radius: 50%;
-        border: 2px solid rgba(255,255,255,0.25);
-        color: rgba(255,255,255,0.4);
-        font-size: 13px;
-        font-weight: 700;
-        display: flex; align-items: center; justify-content: center;
-        flex-shrink: 0;
-        transition: all 0.3s;
-    }
-
-    .step-dot.active {
-        background: linear-gradient(135deg, #ff512f, #dd2476);
-        border-color: transparent;
-        color: white;
-    }
-
-    .step-dot.done {
-        background: rgba(79,172,254,0.3);
-        border-color: #4facfe;
-        color: #4facfe;
-    }
-
-    .step-line { flex: 1; height: 2px; background: rgba(255,255,255,0.12); max-width: 60px; }
-    .step-line.done { background: #4facfe; }
-
-    .step-labels {
-        display: flex;
-        justify-content: space-between;
-        max-width: 320px;
-        margin: 0 auto 22px;
-        font-size: 11px;
-        color: rgba(255,255,255,0.45);
-        letter-spacing: 0.4px;
-    }
-
-    .step-labels span.active { color: #ffc83c; font-weight: 600; }
-
-    .form-group { display: flex; flex-direction: column; margin-bottom: 14px; text-align: left; }
-    .form-group label { font-size: 13px; color: #ccc; margin-bottom: 5px; }
-
-    .form-group input,
-    .form-group select {
-        padding: 11px 14px;
-        border-radius: 12px;
-        border: none;
-        outline: none;
-        background: rgba(255,255,255,0.92);
-        color: #333;
-        font-size: 14px;
-        width: 100%;
-        box-sizing: border-box;
-        text-align: left;
-        margin-top: 0;
-    }
-
-    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    .otp-row { display: flex; gap: 10px; align-items: flex-end; }
-    .otp-row .form-group { flex: 1; margin-bottom: 0; }
-    .otp-send-btn { padding: 11px 18px; font-size: 14px; white-space: nowrap; flex-shrink: 0; height: 42px; margin-bottom: 0; }
-    .otp-send-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
-
-    .error-msg { color: #ff8a80; font-size: 13px; margin-bottom: 12px; }
-    .success-msg { color: #4dd6a6; font-size: 13px; margin-bottom: 12px; }
-
-    .strength-bar { height: 4px; border-radius: 4px; margin-top: 6px; background: rgba(255,255,255,0.1); overflow: hidden; }
-    .strength-fill { height: 100%; border-radius: 4px; width: 0; transition: width 0.3s, background 0.3s; }
-    .strength-text { font-size: 11px; color: #aaa; margin-top: 3px; text-align: right; }
-
-    .match-hint { font-size: 11px; margin-top: 4px; }
-    .match-hint.ok  { color: #4dd6a6; }
-    .match-hint.bad { color: #ff8a80; }
-
-    .links { margin-top: 16px; }
-    .links a { color: #4facfe; text-decoration: none; font-size: 14px; }
-    .links a:hover { text-decoration: underline; }
-
-    .step-panel { display: none; }
-    .step-panel.active { display: block; }
-
-    @media(max-width: 640px) {
-        .signup-hero { padding: 22px 16px; }
-        .form-row { grid-template-columns: 1fr; gap: 0; }
-        .otp-row { flex-direction: column; align-items: stretch; }
-        .otp-send-btn { width: 100%; }
-        .step-labels { font-size: 10.5px; gap: 6px; max-width: 100%; }
-    }
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/pages/signup.css') }}">
 {% endblock %}
 
 {% block content %}
 <section class="auth-card signup-hero" id="authFlow" data-mode="signup" data-has-error="{{ '1' if error else '0' }}">
-    <h1 style="font-size: clamp(1.6rem, 3vw, 2.2rem);">Create Account</h1>
-    <p style="margin-bottom: 18px;">Join to save your testing analytics.</p>
+    <h1 class="su-25">Create Account</h1>
+    <p class="su-26">Join to save your testing analytics.</p>
 
     {% if error %}
     <div class="error-msg" role="alert">{{ error }}</div>
@@ -166,37 +67,37 @@
             </div>
         </div>
 
-        <div id="step1Err" class="error-msg" style="display:none;"></div>
+        <div id="step1Err" class="error-msg su-11"></div>
 
-        <button type="button" id="toStep2Btn" style="margin-top:6px; width:100%;">
+        <button class="su-27" type="button" id="toStep2Btn">
             Continue →
         </button>
     </div>
 
     <div class="step-panel" id="step2">
-        <p style="color:#ccc; font-size:14px; margin-bottom:18px;">
-            Enter the 6-digit verification code sent to <strong id="emailDisplay" style="color:#ffc83c;"></strong>
+        <p class="su-28">
+            Enter the 6-digit verification code sent to <strong class="su-29" id="emailDisplay"></strong>
         </p>
 
         <div class="form-group">
             <label for="s2_otp">Verification Code</label>
-            <input type="text" id="s2_otp" placeholder="Enter 6-digit code" maxlength="6"
-                    inputmode="numeric" autocomplete="one-time-code" style="text-align:center;">
+            <input class="su-30" type="text" id="s2_otp" placeholder="Enter 6-digit code" maxlength="6"
+                    inputmode="numeric" autocomplete="one-time-code">
         </div>
 
-        <div id="otpTimer" style="font-size:12px; color:#888; margin-top:6px; text-align:center; display:none;"></div>
-        <p id="resendWrap" style="margin:6px 0 0; font-size:12.5px; color:#888; text-align:center; display:none;">
-            Didn't receive the code? <button type="button" id="sendOtpBtn" style="background:none; border:none; padding:0; color:#4facfe; font-size:12.5px; font-weight:600; text-decoration:underline; box-shadow:none; cursor:pointer;">Resend Code</button>
+        <div class="su-55" id="otpTimer"></div>
+        <p class="su-56" id="resendWrap">
+            Didn't receive the code? <button class="su-57" type="button" id="sendOtpBtn">Resend Code</button>
         </p>
-        <div id="step2Err" class="error-msg" style="display:none; margin-top:10px;"></div>
-        <div id="step2Ok"  class="success-msg" style="display:none; margin-top:10px;"></div>
+        <div id="step2Err" class="error-msg su-58"></div>
+        <div id="step2Ok"  class="success-msg su-58"></div>
 
-        <button type="button" id="verifyOtpBtn" style="margin-top:16px; width:100%;">
+        <button class="su-32" type="button" id="verifyOtpBtn">
             Verify →
         </button>
 
-        <p style="margin-top:12px; margin-bottom:0; font-size:13px; color:#888;">
-            <a href="#" id="backToStep1" style="color:#4facfe;">← Change email</a>
+        <p class="su-33">
+            <a class="su-34" href="#" id="backToStep1">← Change email</a>
         </p>
     </div>
 
@@ -223,15 +124,15 @@
                 <div class="match-hint" id="matchHint"></div>
             </div>
 
-            <div id="step3Err" class="error-msg" style="display:none;"></div>
+            <div id="step3Err" class="error-msg su-11"></div>
 
-            <button type="button" id="finalSubmitBtn" style="margin-top:8px; width:100%;">
+            <button class="su-35" type="button" id="finalSubmitBtn">
                 Create Account
             </button>
         </form>
 
-        <p style="margin-top:12px; margin-bottom:0; font-size:13px; color:#888;">
-            <a href="#" id="backToStep2" style="color:#4facfe;">← Back</a>
+        <p class="su-33">
+            <a class="su-34" href="#" id="backToStep2">← Back</a>
         </p>
     </div>
 

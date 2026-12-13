@@ -5,13 +5,13 @@
 
 {% block content %}
 <section class="hero">
-    <div class="glass-panel" style="max-width: 560px; margin: 24px auto; padding: 38px 30px;">
+    <div class="glass-panel su-20">
         <span class="eyebrow">HTTP {{ status_code }}</span>
-        <h1 style="margin-bottom: 14px;">{{ error_title }}</h1>
-        <p style="margin-bottom: 28px;">{{ error_message }}</p>
-        <div style="display: flex; gap: 14px; justify-content: center; flex-wrap: wrap;">
+        <h1 class="su-21">{{ error_title }}</h1>
+        <p class="su-22">{{ error_message }}</p>
+        <div class="su-23">
             <button type="button" data-href="{{ url_for('index') }}">Back to Home</button>
-            <button type="button" data-href="{{ url_for('dashboard') }}" style="background: transparent; border: 2px solid rgba(255,255,255,0.35);">Go to Dashboard</button>
+            <button class="su-24" type="button" data-href="{{ url_for('dashboard') }}">Go to Dashboard</button>
         </div>
     </div>
 </section>

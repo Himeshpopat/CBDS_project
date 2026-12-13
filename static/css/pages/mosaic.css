@@ -1,0 +1,138 @@
+    .mosaic-console {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 32px;
+        align-items: center;
+        max-width: 920px;
+        margin: 14px auto 0;
+    }
+
+    .mosaic-board-wrap {
+        background: rgba(0, 0, 0, 0.28);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 22px;
+        padding: 22px;
+        display: flex;
+        justify-content: center;
+    }
+
+    #mosaicBoard {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 8px;
+        width: 316px;
+    }
+
+    .m-tile {
+        width: 46px;
+        height: 46px;
+        border-radius: 9px;
+        cursor: pointer;
+        border: 3px solid transparent;
+        transition: transform 0.15s ease, border-color 0.15s ease;
+        box-sizing: border-box;
+        padding: 0;
+    }
+
+    .m-tile:focus-visible {
+        outline: 3px solid #4facfe;
+        outline-offset: 2px;
+    }
+
+    .m-tile:hover { transform: scale(1.08); }
+    .m-tile.selected { border-color: #ffffff; transform: scale(1.10); }
+    .m-tile.grouped-0 { border-color: #f59e0b; }
+    .m-tile.grouped-1 { border-color: #34d399; }
+    .m-tile.grouped-2 { border-color: #60a5fa; }
+    .m-tile.grouped-3 { border-color: #f472b6; }
+
+    .mosaic-panel {
+        padding: 28px 30px;
+        text-align: left;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+    }
+
+    .instr-badge {
+        font-size: 14.5px;
+        color: rgba(255, 255, 255, 0.85);
+        margin: 0;
+        line-height: 1.5;
+    }
+
+    .group-row {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .group-btn {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: rgba(255,255,255,0.08);
+        border: 1.5px solid rgba(255,255,255,0.22);
+        color: white;
+        font-size: 14.5px;
+        font-weight: 600;
+        padding: 12px 14px;
+        border-radius: 12px;
+        cursor: pointer;
+        transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+    }
+
+    .group-btn .swatch {
+        width: 14px;
+        height: 14px;
+        border-radius: 4px;
+        flex-shrink: 0;
+    }
+
+    .group-btn:hover { background: rgba(255,255,255,0.16); transform: translateY(-2px); box-shadow: none; }
+    .group-btn:active { transform: translateY(0); }
+    .group-btn.active-group { background: rgba(79,172,254,0.22); border-color: #4facfe; }
+
+    .mosaic-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        margin-top: 4px;
+    }
+
+    .action-btn {
+        background: rgba(255,255,255,0.1);
+        border: 1px solid rgba(255,255,255,0.22);
+        color: white;
+        padding: 10px 22px;
+        font-size: 14px;
+        border-radius: 30px;
+        cursor: pointer;
+        transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+    }
+
+    .action-btn:hover { background: rgba(255,255,255,0.2); box-shadow: none; }
+    .next-btn { background: linear-gradient(135deg, #ff512f, #dd2476); border: none; font-weight: 600; }
+
+    .g-count {
+        background: rgba(255,255,255,0.18);
+        border-radius: 10px;
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    @media (max-width: 768px) {
+        .mosaic-console { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+        .mosaic-board-wrap { padding: 14px; }
+        .mosaic-panel { padding: 20px 16px; }
+    }
+    @media (max-width: 640px) {
+        #mosaicBoard { width: 258px; gap: 6px; }
+        .m-tile { width: 38px; height: 38px; }
+        .group-row { gap: 10px; }
+        .group-btn { padding: 10px 10px; font-size: 13.5px; }
+        .mosaic-actions { justify-content: stretch; }
+        .mosaic-actions .action-btn { flex: 1; }
+    }

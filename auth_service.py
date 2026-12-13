@@ -10,6 +10,8 @@ import json
 import secrets
 import smtplib
 import sys
+import threading
+import time as _time
 
 from flask import request, session
 
@@ -33,7 +35,7 @@ from config import (
     VERIFIED_TOKEN_EXPIRY_MINUTES,
     logger,
 )
-from db import get_db
+from db import _active_database_url, _resolve_db_path, get_db
 
 
 def _utcnow() -> datetime:
@@ -399,9 +401,30 @@ def _is_ip_locked(conn, ip_addr: str, now: datetime) -> bool:
     return False
 
 
+LOGIN_ATTEMPT_RETENTION = timedelta(hours=24)
+LOGIN_ATTEMPT_PRUNE_INTERVAL_SECONDS = 600.0
+_LOGIN_PRUNE_LOCK = threading.Lock()
+_LOGIN_PRUNE_LAST: dict[str, float] = {}
+
+
+def _prune_login_attempts(conn, now: datetime, key: str = "", force: bool = False) -> bool:
+    """Delete login_attempts rows older than 24h, at most once per interval per database.
+
+    Called from the write path; returns True when a DELETE was executed.
+    """
+    mono = _time.monotonic()
+    with _LOGIN_PRUNE_LOCK:
+        last = _LOGIN_PRUNE_LAST.get(key)
+        if not force and last is not None and mono - last < LOGIN_ATTEMPT_PRUNE_INTERVAL_SECONDS:
+            return False
+        _LOGIN_PRUNE_LAST[key] = mono
+    cutoff = (now - LOGIN_ATTEMPT_RETENTION).isoformat()
+    conn.execute("DELETE FROM login_attempts WHERE last_attempt_at < %s", (cutoff,))
+    return True
+
+
 def _record_failed_ip_attempt(conn, ip_addr: str, now: datetime) -> None:
-    stale_cutoff = (now - timedelta(hours=24)).isoformat()
-    conn.execute("DELETE FROM login_attempts WHERE last_attempt_at < %s", (stale_cutoff,))
+    _prune_login_attempts(conn, now, key=_active_database_url() or _resolve_db_path())
     row = conn.execute(
         "SELECT failed_count FROM login_attempts WHERE ip = %s", (ip_addr,)
     ).fetchone()

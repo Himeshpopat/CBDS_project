@@ -26,17 +26,50 @@ if str(ROOT_DIR) not in sys.path:
 import app as app_module  # noqa: E402
 
 
+PG_BACKEND = os.environ.get("CBDS_TEST_BACKEND", "").strip().lower() == "postgres"
+
+
+def _pg_test_urls() -> tuple[str, str]:
+    pooled = os.environ.get("TEST_DATABASE_URL", "").strip()
+    direct = os.environ.get("TEST_DIRECT_DATABASE_URL", "").strip() or pooled
+    if not pooled:
+        raise RuntimeError("CBDS_TEST_BACKEND=postgres requires TEST_DATABASE_URL.")
+    if pooled == os.environ.get("DATABASE_URL", "").strip():
+        raise RuntimeError("TEST_DATABASE_URL must be a throwaway DB, not DATABASE_URL.")
+    return pooled, direct
+
+
 @pytest.fixture()
-def client(tmp_path):
-    """Provide an isolated Flask test client with a fresh SQLite DB per test."""
+def client(tmp_path, request):
+    """Isolated Flask test client: fresh SQLite DB per test, or a truncated throwaway
+    PostgreSQL DB when CBDS_TEST_BACKEND=postgres (tests marked sqlite_only stay on SQLite)."""
+    import db as db_mod
+
     db_file = tmp_path / "test_isolated.db"
-    app_module.app.config["DATABASE_URL"] = ""
-    app_module.app.config["DIRECT_DATABASE_URL"] = ""
+    use_pg = PG_BACKEND and request.node.get_closest_marker("sqlite_only") is None
     app_module.app.config["DB_PATH"] = str(db_file)
     app_module.app.config["TESTING"] = True
-    app_module.init_db()
+    if use_pg:
+        pooled, direct = _pg_test_urls()
+        app_module.app.config["DATABASE_URL"] = pooled
+        app_module.app.config["DIRECT_DATABASE_URL"] = direct
+        app_module.init_db()
+        with app_module.get_db() as conn:
+            conn.execute(
+                "TRUNCATE TABLE test_results, users, otp_codes, login_attempts "
+                "RESTART IDENTITY CASCADE"
+            )
+    else:
+        app_module.app.config["DATABASE_URL"] = ""
+        app_module.app.config["DIRECT_DATABASE_URL"] = ""
+        app_module.init_db()
+    db_mod._invalidate_global_stats_cache()
     app_module.limiter.reset()
-    yield app_module.app.test_client()
+    try:
+        yield app_module.app.test_client()
+    finally:
+        app_module.app.config["DATABASE_URL"] = ""
+        app_module.app.config["DIRECT_DATABASE_URL"] = ""
 
 
 def _extract_csrf(html_bytes: bytes) -> str:
@@ -1031,6 +1064,7 @@ def test_privacy_policy_and_seo_routes(client):
     assert b"Disallow: /download-unified-report" in rob.data
 
 
+@pytest.mark.sqlite_only
 def test_database_backup_and_recovery(client, tmp_path):
     import db_backup
 
@@ -1243,3 +1277,351 @@ def test_neon_postgres_end_to_end_when_configured():
         db_mod.close_pg_pools()
         app_module.app.config["DATABASE_URL"] = prev_db_url
         app_module.app.config["DIRECT_DATABASE_URL"] = prev_direct_url
+
+
+# ---------------------------------------------------------------------------
+# Task 6: throttled login_attempts pruning (runs on SQLite and PostgreSQL)
+# ---------------------------------------------------------------------------
+def test_login_attempts_older_than_24h_are_pruned_throttled(client):
+    import auth_service as auth_mod
+    from datetime import datetime, timedelta
+
+    now = datetime(2030, 1, 2, 12, 0, 0)
+    old_ts = (now - timedelta(hours=25)).isoformat()
+    fresh_ts = (now - timedelta(hours=23)).isoformat()
+    key = "test-prune-key"
+    auth_mod._LOGIN_PRUNE_LAST.pop(key, None)
+    with app_module.get_db() as conn:
+        for ip, ts in (("10.0.0.1", old_ts), ("10.0.0.2", fresh_ts)):
+            conn.execute(
+                "INSERT INTO login_attempts (ip, failed_count, locked_until, last_attempt_at) "
+                "VALUES (%s, %s, %s, %s)",
+                (ip, 1, None, ts),
+            )
+        # First call prunes only the >24h row
+        assert auth_mod._prune_login_attempts(conn, now, key=key) is True
+        ips = {r["ip"] for r in conn.execute("SELECT ip FROM login_attempts").fetchall()}
+        assert ips == {"10.0.0.2"}
+
+        # Within the throttle interval a second call is a no-op even with a new stale row
+        conn.execute(
+            "INSERT INTO login_attempts (ip, failed_count, locked_until, last_attempt_at) "
+            "VALUES (%s, %s, %s, %s)",
+            ("10.0.0.3", 1, None, old_ts),
+        )
+        assert auth_mod._prune_login_attempts(conn, now, key=key) is False
+        assert conn.execute("SELECT COUNT(*) AS c FROM login_attempts").fetchone()["c"] == 2
+
+        # force=True (or an elapsed interval) prunes again
+        assert auth_mod._prune_login_attempts(conn, now, key=key, force=True) is True
+        ips = {r["ip"] for r in conn.execute("SELECT ip FROM login_attempts").fetchall()}
+        assert ips == {"10.0.0.2"}
+
+
+def test_failed_ip_attempt_write_path_triggers_prune(client):
+    import auth_service as auth_mod
+    from datetime import datetime, timedelta
+
+    now = datetime(2030, 1, 2, 12, 0, 0)
+    auth_mod._LOGIN_PRUNE_LAST.clear()
+    with app_module.get_db() as conn:
+        conn.execute(
+            "INSERT INTO login_attempts (ip, failed_count, locked_until, last_attempt_at) "
+            "VALUES (%s, %s, %s, %s)",
+            ("10.9.9.9", 3, None, (now - timedelta(hours=30)).isoformat()),
+        )
+        auth_mod._record_failed_ip_attempt(conn, "10.1.1.1", now)
+        ips = {r["ip"] for r in conn.execute("SELECT ip FROM login_attempts").fetchall()}
+    assert ips == {"10.1.1.1"}
+
+
+# ---------------------------------------------------------------------------
+# Task 1: %s -> ? placeholder converter unit tests
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "sql, expected",
+    [
+        ("SELECT * FROM t WHERE a = %s", "SELECT * FROM t WHERE a = ?"),
+        ("a = %s AND b = %s AND c = %s", "a = ? AND b = ? AND c = ?"),
+        # single-quoted literals are preserved, including '' and backslash escapes
+        ("SELECT '%s' WHERE a = %s", "SELECT '%s' WHERE a = ?"),
+        ("SELECT 'it''s %s' WHERE a = %s", "SELECT 'it''s %s' WHERE a = ?"),
+        ("SELECT 'a\\'%s' WHERE a = %s", "SELECT 'a\\'%s' WHERE a = ?"),
+        # double-quoted identifiers
+        ('SELECT "col_%s" FROM t WHERE a = %s', 'SELECT "col_%s" FROM t WHERE a = ?'),
+        ('SELECT "a""%s" FROM t WHERE a = %s', 'SELECT "a""%s" FROM t WHERE a = ?'),
+        # comments
+        ("-- %s here\nSELECT %s", "-- %s here\nSELECT ?"),
+        ("SELECT /* %s */ %s", "SELECT /* %s */ ?"),
+        ("SELECT 1 -- trailing %s", "SELECT 1 -- trailing %s"),
+        # LIKE patterns written the way psycopg requires ('%%' == literal '%')
+        ("WHERE n LIKE '%%x%%' AND a = %s", "WHERE n LIKE '%x%' AND a = ?"),
+        ("WHERE n LIKE %s", "WHERE n LIKE ?"),
+        # a LIKE pattern with single % inside quotes (no %s) is untouched
+        ("WHERE n LIKE '%x%'", "WHERE n LIKE '%x%'"),
+        # %% outside quotes is a literal percent (modulo operator)
+        ("SELECT a %% 2 FROM t WHERE b = %s", "SELECT a % 2 FROM t WHERE b = ?"),
+        # no placeholders / empty
+        ("SELECT 1", "SELECT 1"),
+        ("", ""),
+        # unterminated quote must not hang or raise
+        ("SELECT 'abc %s", "SELECT 'abc %s"),
+    ],
+)
+def test_placeholder_converter_vectors(sql, expected):
+    import db as db_mod
+
+    assert db_mod.convert_pg_to_sqlite_placeholders(sql) == expected
+
+
+def test_placeholder_converter_runs_like_query_on_active_backend(client):
+    """'%%' LIKE patterns must behave identically on SQLite and PostgreSQL."""
+    with app_module.get_db() as conn:
+        conn.execute(
+            "INSERT INTO users (name, username, email, password) VALUES (%s, %s, %s, %s)",
+            ("Ada Lovelace", "ada", "ada@example.com", "x"),
+        )
+        conn.execute(
+            "INSERT INTO users (name, username, email, password) VALUES (%s, %s, %s, %s)",
+            ("Bob", "bob", "bob@example.com", "x"),
+        )
+        rows = conn.execute(
+            "SELECT username FROM users WHERE name LIKE '%%ove%%' AND email = %s",
+            ("ada@example.com",),
+        ).fetchall()
+        assert [r["username"] for r in rows] == ["ada"]
+        rows = conn.execute(
+            "SELECT username FROM users WHERE name LIKE %s ORDER BY username",
+            ("%o%",),
+        ).fetchall()
+        assert [r["username"] for r in rows] == ["ada", "bob"]
+
+
+# ---------------------------------------------------------------------------
+# Task 5: rate-limiter storage configuration parsing
+# ---------------------------------------------------------------------------
+def test_ratelimit_storage_uri_parsing():
+    import config as cfg
+
+    assert cfg.resolve_ratelimit_storage_uri({}) == "memory://"
+    assert cfg.resolve_ratelimit_storage_uri({"RATELIMIT_STORAGE_URI": "  "}) == "memory://"
+    assert (
+        cfg.resolve_ratelimit_storage_uri({"RATELIMIT_STORAGE_URI": " redis://h:6379/0 "})
+        == "redis://h:6379/0"
+    )
+    assert cfg.resolve_ratelimit_storage_uri({"RATELIMIT_STORAGE_URI": "rediss://h/1"}) == "rediss://h/1"
+    with pytest.raises(RuntimeError):
+        cfg.resolve_ratelimit_storage_uri({"RATELIMIT_STORAGE_URI": "ftp://nope"})
+
+
+def test_worker_detection_and_startup_warning():
+    import config as cfg
+
+    assert cfg.detect_worker_count({}) == 1
+    assert cfg.detect_worker_count({"WEB_CONCURRENCY": "3"}) == 3
+    assert cfg.detect_worker_count({"WEB_CONCURRENCY": "abc"}) == 1
+    assert cfg.detect_worker_count({"GUNICORN_CMD_ARGS": "--workers 4 --threads 2"}) == 4
+    assert cfg.detect_worker_count({"GUNICORN_CMD_ARGS": "--workers=2"}) == 2
+    assert cfg.detect_worker_count({"GUNICORN_CMD_ARGS": "-w 5"}) == 5
+
+    assert cfg.ratelimit_startup_warning("memory://", 1) is None
+    assert cfg.ratelimit_startup_warning("redis://h:6379/0", 4) is None
+    warning = cfg.ratelimit_startup_warning("memory://", 2)
+    assert warning and "RATELIMIT_STORAGE_URI" in warning
+
+
+def test_ratelimit_warning_logged_at_startup_with_multiple_workers(tmp_path):
+    """A fresh interpreter importing app with WEB_CONCURRENCY=2 logs the warning."""
+    env = dict(os.environ, WEB_CONCURRENCY="2", CBDS_DB_PATH=str(tmp_path / "w.db"))
+    env.pop("RATELIMIT_STORAGE_URI", None)
+    env.pop("DATABASE_URL", None)
+    proc = subprocess.run(
+        [sys.executable, "-c", "import app"],
+        cwd=str(ROOT_DIR),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, proc.stderr[-500:]
+    assert "Rate limiter uses memory:// storage with 2 workers" in proc.stderr
+
+    env["WEB_CONCURRENCY"] = "1"
+    proc = subprocess.run(
+        [sys.executable, "-c", "import app"],
+        cwd=str(ROOT_DIR), env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert proc.returncode == 0
+    assert "Rate limiter uses memory://" not in proc.stderr
+
+
+# ---------------------------------------------------------------------------
+# Task 7: Mosaic rejects submissions with zero assigned tiles
+# ---------------------------------------------------------------------------
+def _mosaic_rounds(assign):
+    return [
+        {
+            "id": p["id"],
+            "tiles": [
+                {"color": t["color"], "assigned_group": assign(p, i, t)}
+                for i, t in enumerate(p["tiles"])
+            ],
+        }
+        for p in app_module.MOSAIC_PLATES
+    ]
+
+
+def test_mosaic_rejects_zero_assigned_tiles_and_saves_nothing(client):
+    csrf = _extract_csrf(client.get("/mosaic").data)
+    app_module._invalidate_global_stats_cache()
+    before = app_module._get_global_stats()["total"]
+    res = client.post(
+        "/submit-mosaic",
+        data={
+            "csrf_token": csrf,
+            "mosaicAnswersJson": json.dumps(_mosaic_rounds(lambda p, i, t: -1)),
+        },
+        follow_redirects=False,
+    )
+    assert res.status_code == 400
+    with app_module.get_db() as conn:
+        assert conn.execute("SELECT COUNT(*) AS c FROM test_results").fetchone()["c"] == 0
+    app_module._invalidate_global_stats_cache()
+    assert app_module._get_global_stats()["total"] == before
+    with client.session_transaction() as sess:
+        assert not sess.get("guest_test_ids") and "last_report" not in sess
+
+
+def test_mosaic_partial_assignment_remains_valid(client):
+    csrf = _extract_csrf(client.get("/mosaic").data)
+    # Only the very first tile of the first round is assigned; everything else is skipped.
+    res = client.post(
+        "/submit-mosaic",
+        data={
+            "csrf_token": csrf,
+            "mosaicAnswersJson": json.dumps(
+                _mosaic_rounds(
+                    lambda p, i, t: t["true_group"]
+                    if (p is app_module.MOSAIC_PLATES[0] and i == 0)
+                    else -1
+                )
+            ),
+        },
+        follow_redirects=False,
+    )
+    assert res.status_code == 302
+    with app_module.get_db() as conn:
+        assert conn.execute("SELECT COUNT(*) AS c FROM test_results").fetchone()["c"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Task 4: guests with session data see Reports / Unified Report links
+# ---------------------------------------------------------------------------
+def _guest_submit_d15(client):
+    csrf = _extract_csrf(client.get("/d15").data)
+    return client.post(
+        "/submit-d15",
+        data={"csrf_token": csrf, "disc_order": json.dumps(list(range(16)))},
+        follow_redirects=True,
+    )
+
+
+def test_guest_without_data_has_no_report_links_in_navbar(client):
+    html = client.get("/").data.decode()
+    nav = html[html.index("<nav") : html.index("</nav>")]
+    assert 'href="/reports"' not in nav and 'href="/unified-report"' not in nav
+
+
+def test_guest_with_data_sees_report_links_everywhere(client):
+    res = _guest_submit_d15(client)
+    assert res.status_code == 200
+    result_html = res.data.decode()
+    # /result: navbar + buttons
+    nav = result_html[result_html.index("<nav") : result_html.index("</nav>")]
+    assert 'href="/reports"' in nav and 'href="/unified-report"' in nav
+    assert 'data-href="/reports"' in result_html
+    assert 'data-href="/unified-report"' in result_html
+
+    # /reports: navbar link, session rows listed, no empty state
+    rep = client.get("/reports")
+    html = rep.data.decode()
+    assert rep.status_code == 200
+    assert "No reports yet" not in html
+    assert 'class="empty-state"' not in html
+    assert "/report/" in html
+    nav = html[html.index("<nav") : html.index("</nav>")]
+    assert 'href="/reports"' in nav and 'href="/unified-report"' in nav
+    assert "Manage" not in html  # guests cannot delete rows
+
+    # other pages carry the navbar links too
+    about = client.get("/about").data.decode()
+    assert 'href="/unified-report"' in about[about.index("<nav") : about.index("</nav>")]
+
+
+def test_guest_reports_only_lists_own_session_rows(client):
+    _guest_submit_d15(client)
+    other = app_module.app.test_client()
+    html = other.get("/reports").data.decode()
+    assert "No reports yet" in html  # a different guest has no data
+    nav = html[html.index("<nav") : html.index("</nav>")]
+    assert 'href="/reports"' not in nav
+
+
+def test_about_page_has_text_only_methodology_without_accuracy_claims(client):
+    html = client.get("/about").data.decode()
+    assert 'id="methodology"' in html and "Scoring Methodology" in html
+    start = html.index('id="methodology"')
+    sect = html[start : html.index('<div class="glass-panel global-stats-card">', start)]
+    assert "not diagnosis" in sect and "not calibrated" in sect
+    assert "%" not in sect and "<img" not in sect and "<script" not in sect
+
+
+def test_static_css_and_js_are_gzipped_and_roundtrip(client):
+    import gzip
+
+    for rel, ctype in (("css/style.css", "text/css"), ("js/script.js", "javascript")):
+        raw = (ROOT_DIR / "static" / rel).read_bytes()
+        res = client.get(f"/static/{rel}?v=1", headers={"Accept-Encoding": "gzip"})
+        assert res.status_code == 200 and ctype in res.headers["Content-Type"]
+        assert res.headers.get("Content-Encoding") == "gzip"
+        assert len(res.data) < len(raw) * 0.5
+        assert gzip.decompress(res.data) == raw
+        assert "immutable" in res.headers["Cache-Control"]
+        plain = client.get(f"/static/{rel}?v=1")
+        assert plain.headers.get("Content-Encoding") is None and plain.data == raw
+    png = client.get("/static/images/plate1.png?v=1", headers={"Accept-Encoding": "gzip"})
+    assert png.headers.get("Content-Encoding") is None  # already compressed, left alone
+
+
+# ---------------------------------------------------------------------------
+# CSP: style-src without 'unsafe-inline' (no inline styles anywhere)
+# ---------------------------------------------------------------------------
+def test_templates_and_js_contain_no_inline_styles():
+    for tpl in sorted((ROOT_DIR / "templates").glob("*.html")):
+        text = tpl.read_text(encoding="utf-8")
+        assert not re.search(r"<style[\s>]", text, re.I), f"<style> block in {tpl.name}"
+        assert not re.search(r"""\sstyle\s*=""", text, re.I), f"style= attribute in {tpl.name}"
+    for js in sorted((ROOT_DIR / "static" / "js").glob("*.js")):
+        text = js.read_text(encoding="utf-8")
+        assert not re.search(r"setAttribute\(\s*['\"]style['\"]", text), js.name
+        assert not re.search(r"""<[a-z][^>]*\sstyle\s*=""", text, re.I), js.name
+
+
+def test_csp_style_src_has_no_unsafe_inline_and_other_directives_unchanged(client):
+    for path in ("/", "/about", "/test", "/d15", "/mosaic", "/simulation", "/login", "/signup", "/nope"):
+        csp = client.get(path).headers["Content-Security-Policy"]
+        directives = {d.strip().split(" ")[0]: d.strip() for d in csp.split(";") if d.strip()}
+        assert directives["style-src"] == "style-src 'self'"
+        assert "unsafe-inline" not in csp and "unsafe-eval" not in csp
+        assert directives["script-src"] == "script-src 'self'"
+        assert directives["default-src"] == "default-src 'self'"
+        assert directives["img-src"] == "img-src 'self' data: blob:"
+        assert directives["frame-ancestors"] == "frame-ancestors 'none'"
+        assert directives["object-src"] == "object-src 'none'"
+
+
+def test_d15_swatch_classes_cover_every_cap_colour():
+    css = (ROOT_DIR / "static" / "css" / "style.css").read_text(encoding="utf-8")
+    for cap in app_module.D15_CAPS:
+        assert f".sw-{cap['hex'].lstrip('#').lower()} " in css
+    assert ".c-err " in css and ".c-inherit " in css

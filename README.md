@@ -7,7 +7,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20App-Render-4facfe?style=for-the-badge&logo=render&logoColor=white)](https://color-blindness-app.onrender.com)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.1.3-000000?style=for-the-badge&logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
-[![Tests](https://img.shields.io/badge/Pytest-23%2F23%20Passing-2ea44f?style=for-the-badge&logo=pytest&logoColor=white)](tests/test_security.py)
+[![Tests](https://img.shields.io/badge/Pytest-83%20Passing%20%2B%201%20skipped-2ea44f?style=for-the-badge&logo=pytest&logoColor=white)](tests/test_security.py)
 [![Security](https://img.shields.io/badge/Bandit-0%20Issues-ff512f?style=for-the-badge&logo=owasp&logoColor=white)](SECURITY.md)
 
 <br/>
@@ -136,9 +136,9 @@ flowchart TD
 
 | Domain | Implemented Controls & Measured Optimizations |
 | :--- | :--- |
-| **Security (OWASP)** | Strict CSP (`script-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`), `Flask-WTF` CSRF on all forms/JSON calls, IDOR-safe ownership checks returning `404`, constant-time `hmac.compare_digest` OTP verification, `session_version` invalidation on password reset, `Flask-Limiter` + progressive IP/account lockouts, parameterized SQL with `ON DELETE CASCADE`. |
+| **Security (OWASP)** | Strict CSP (`script-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`; `style-src 'self'` with no `'unsafe-inline'`, since all styles live in CSS files under `static/css/`), `Flask-WTF` CSRF on all forms/JSON calls, IDOR-safe ownership checks returning `404`, constant-time `hmac.compare_digest` OTP verification, `session_version` invalidation on password reset, `Flask-Limiter` (memory:// default, Redis via `RATELIMIT_STORAGE_URI`, startup warning when memory storage meets more than one worker) + progressive IP/account lockouts with a throttled 24-hour `login_attempts` cleanup, parameterized SQL with `ON DELETE CASCADE`. |
 | **Database & Caching** | SQLite WAL mode with composite indexes (`(user_id, id DESC)`, `(user_id, test_type, id DESC)`, `(diagnosis)`), payload-free history queries, `MAX(id) GROUP BY test_type` for unified profiles, and a 30-second TTL cache for global screening statistics. |
-| **Network & Rendering** | On-the-wire `gzip` compression (`~70–76%` smaller HTML/CSS/JS payloads), immutable caching on versioned `/static/?v=` assets, `defer` scripts, next-plate image preloading in Ishihara, and cached `ImageData` + `requestAnimationFrame` throttling in `sim.js`. |
+| **Network & Rendering** | On-the-wire `gzip` compression of HTML, JSON, CSS and JS (static `style.css` measured 27,462 → 6,292 bytes), immutable caching on versioned `/static/?v=` assets, `defer` scripts, next-plate image preloading in Ishihara, and cached `ImageData` + `requestAnimationFrame` throttling in `sim.js`. |
 
 ---
 
@@ -192,8 +192,13 @@ CBDS/
 │   ├── test.html, d15.html, mosaic.html, result.html
 │   ├── reports.html, unified_report.html, simulation.html, privacy.html
 │   └── login.html, signup.html, forgot_password.html
+├── static/css/pages/        # Per-page stylesheets (formerly inline `<style>` blocks)
+├── pytest.ini               # Markers (`sqlite_only`, `e2e`); browser tests excluded from the default run
+├── scripts/loadtest.py      # ~50-client concurrency check (status counts, p50/p95)
 └── tests/
-    └── test_security.py     # Security, medical-scoring, DR/UR/PS, PDF, backup & E2E tests
+    ├── test_security.py     # Security, auth, DB layer (SQLite + PostgreSQL), PDF, backup, guest links, Mosaic, rate-limit config
+    ├── test_scoring_vectors.py  # Ishihara key and D-15 test vectors (perfect, reversed, random, axes)
+    └── e2e/test_browser.py  # Playwright: guest journey, auth, simulator upload at 5 widths, axe, CSP/console checks
 ```
 
 ---
@@ -233,7 +238,10 @@ python -c "import secrets; print(secrets.token_hex(32))"
 | `DIRECT_DATABASE_URL` | Neon Schema | Neon direct (unpooled) connection URL strictly required for `python db.py init` |
 | `DB_POOL_MIN_SIZE` / `DB_POOL_MAX_SIZE` | Optional | Per-worker Psycopg pool bounds (defaults `1` / `4`; aggregate connections = `workers × max_size × instances`) |
 | `CBDS_DB_PATH` | Optional | Local SQLite fallback path when `DATABASE_URL` is unset (defaults to `./test_results.db`) |
-| `RATELIMIT_STORAGE_URI` | Optional | Rate-limit backend URI (defaults to `memory://`; use `redis://...` for multi-worker deployments) |
+| `RATELIMIT_STORAGE_URI` | Optional | Rate-limit backend URI (defaults to `memory://`; `redis://`, `rediss://`, `memcached://` accepted; other schemes fail at startup). A warning is logged if `memory://` is used while `WEB_CONCURRENCY` or `GUNICORN_CMD_ARGS` indicates more than 1 worker |
+| `WEB_CONCURRENCY` | Optional | Worker count hint used only for the rate-limit startup warning |
+| `TRUST_PROXY` | Optional | `1` enables ProxyFix outside production (production enables it automatically) |
+| `DB_POOL_TIMEOUT` / `DB_POOL_MAX_LIFETIME` / `DB_POOL_MAX_IDLE` | Optional | Psycopg pool timings in seconds (defaults `10` / `300` / `60`) |
 | `LOG_LEVEL` / `LOG_FILE` | Optional | Logging level (`INFO` default) and optional rotating log file path |
 
 ### 3. Run Locally
@@ -269,14 +277,27 @@ Open `http://127.0.0.1:5000`.
 ## Testing & Verification
 
 ```bash
-# Run full security, medical-scoring, DR/UR/PS, PDF & walkthrough test suite (23 tests)
-pytest -v
+pip install pytest bandit pip-audit
 
-# Run static security analysis
-bandit -r . -x ./tests -q
+# Default suite on SQLite (83 passed, 1 skipped = the PostgreSQL integration test)
+pytest -q
 
-# Verify JavaScript syntax across all client modules
+# Whole suite on a throwaway PostgreSQL database (84 passed). Never point this at production:
+export TEST_DATABASE_URL=postgresql://user:pass@127.0.0.1:5432/cbds_test
+CBDS_TEST_BACKEND=postgres TEST_DIRECT_DATABASE_URL=$TEST_DATABASE_URL pytest -q
+
+# Browser tests (16): guest journey, signup/login/logout, simulator upload at 320/375/768/1024/1440 px, axe
+pip install playwright && python -m playwright install chromium
+npm install --no-save axe-core            # optional; axe tests skip without it
+pytest -m e2e tests/e2e -q
+
+# Static analysis and dependency audit
+bandit -r . -x ./tests,./scripts -q
+pip-audit -r requirements.txt
 node --check static/js/script.js static/js/d15.js static/js/sim.js static/js/charts.js static/js/auth.js static/js/readiness.js
+
+# Concurrency check against a running instance (start it with TRUST_PROXY=1)
+python scripts/loadtest.py http://127.0.0.1:8000 50
 ```
 
 ---
@@ -284,6 +305,7 @@ node --check static/js/script.js static/js/d15.js static/js/sim.js static/js/cha
 ## Limitations & References
 
 - **Hardware Calibration:** Web browsers cannot measure physical display luminance ($\text{cd/m}^2$), D65 white-point accuracy, or OS-level color filters (`Night Shift` / `True Tone`); Display Readiness relies on visual step verification and user self-attestation.
+- **Scoring Validity:** The D-15 error total is a simplified cap-number score, not the colorimetric Vingrys and King-Smith score; no accuracy, sensitivity or specificity figures are claimed (see the methodology card on `/about`).
 - **Screening Scope:** Ishihara (10-plate randomized draw from 15-plate bank), double-anchored 14-movable-cap (16-cap total) D-15, and the custom non-isoluminant Mosaic heuristic provide preliminary screening signals, not formal clinical diagnoses.
 - **Scientific References:**
   - Ishihara, S. *Tests for Colour-Blindness* (Pseudoisochromatic screening methodology).

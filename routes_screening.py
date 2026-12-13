@@ -26,6 +26,7 @@ from db import (
     _invalidate_global_stats_cache,
     get_all_test_results,
     get_db,
+    get_guest_session_results,
     save_test_result,
     store_report,
 )
@@ -156,15 +157,18 @@ def register_screening_routes(app, limiter) -> None:
     def reports():
         user_id = session.get("user_id")
         if not user_id:
-            guest_tests = _get_user_or_guest_tests()
-            guest_profile = build_unified_profile(guest_tests) if guest_tests else None
+            guest_rows = get_guest_session_results(include_payloads=True)
+            guest_profile = build_unified_profile(guest_rows) if guest_rows else None
+            guest_tests = [
+                {k: v for k, v in row.items() if k != "report_data"} for row in guest_rows
+            ]
             return render_template(
                 "reports.html",
-                tests=[],
-                total_count=0,
-                ishihara_count=0,
-                d15_count=0,
-                mosaic_count=0,
+                tests=guest_tests,
+                total_count=len(guest_tests),
+                ishihara_count=sum(1 for t in guest_tests if t["test_type"] == "ishihara"),
+                d15_count=sum(1 for t in guest_tests if t["test_type"] == "d15"),
+                mosaic_count=sum(1 for t in guest_tests if t["test_type"] == "mosaic"),
                 unified_profile=guest_profile,
             )
 
@@ -467,6 +471,7 @@ def register_screening_routes(app, limiter) -> None:
         total_tritan_errors = 0
         total_correct = 0
         total_tiles = 0
+        total_assigned_all = 0
         rg_correct = 0
         rg_total = 0
         by_correct = 0
@@ -509,6 +514,7 @@ def register_screening_routes(app, limiter) -> None:
             sc = _score_mosaic_plate(plate, clean_records)
 
             round_tiles = sc["total_assigned"] + sc["unassigned"]
+            total_assigned_all += sc["total_assigned"]
             total_correct += sc["correct"]
             total_rg_errors += sc["rg_errors"]
             total_tritan_errors += sc["tritan_errors"]
@@ -545,6 +551,10 @@ def register_screening_routes(app, limiter) -> None:
                     "correct_answer": "All tiles correctly grouped",
                 }
             )
+
+        if total_assigned_all == 0:
+            # Nothing was grouped in any round: reject so no result or global stat is created.
+            return "Mosaic submission contains no assigned tiles.", 400
 
         ctrl_acc = (control_correct / control_tiles) if control_tiles else 1.0
 

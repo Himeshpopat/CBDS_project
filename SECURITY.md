@@ -14,7 +14,7 @@ This document summarizes the security controls implemented for the Color Vision 
    - Removed `debug=True` and deleted the unauthenticated `/test-email` diagnostic route.
 
 2. **OTP & Authentication Hardening**
-   - OTPs are generated via `secrets.randbelow` (6 digits) and stored server-side in SQLite (`otp_codes`) as HMAC-SHA256 digests (`hmac.compare_digest` verification)—never in the Flask session cookie.
+   - OTPs are generated via `secrets.randbelow` (6 digits) and stored server-side in the database (`otp_codes`) as HMAC-SHA256 digests (`hmac.compare_digest` verification)—never in the Flask session cookie.
    - Enforced 10-minute OTP expiry, maximum 5 failed attempts before invalidation, single-use OTP and verification tokens (`token_used = 1`), 60-second per-email resend cooldown, a 5/hour cap, and automatic cleanup of expired OTP records older than the 1-hour rate-limit window (`DELETE FROM otp_codes WHERE expires_at < ? AND created_at < ?`).
    - Enforced a minimum 10-character (max 128-character) password policy with a common-password blocklist.
    - Kept login responses generic and constant-time (dummy hash verification when account is absent), while `/send-otp`, `/signup`, and `/send-reset-otp` return explicit conflict/missing-account guidance for UX as requested.
@@ -32,13 +32,13 @@ This document summarizes the security controls implemented for the Color Vision 
    - Replaced raw `request.url` in `pending_download` with an allow-listed `{endpoint, id}` dict resolved via `url_for()` (eliminating Host-header open redirect and `|safe` XSS).
 
 5. **Rate Limiting, Headers & Validation**
-   - Added `Flask-Limiter` rate limits on `/login`, `/signup`, `/send-otp`, `/verify-otp`, `/send-reset-otp`, `/verify-reset-otp`, `/forgot-password`, and PDF download routes, plus DB-backed per-account and per-IP progressive login lockouts.
-   - Set strict response headers (`Content-Security-Policy` with `script-src 'self' https://cdn.jsdelivr.net` and `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security` in production, and `Cache-Control: no-store` on sensitive routes).
+   - Added `Flask-Limiter` rate limits on `/login`, `/signup`, `/send-otp`, `/verify-otp`, `/send-reset-otp`, `/verify-reset-otp`, `/forgot-password`, and PDF download routes, plus DB-backed per-account and per-IP progressive login lockouts. Rate-limit storage defaults to `memory://`; set `RATELIMIT_STORAGE_URI` (Redis) for more than one worker, and a startup warning is logged when memory storage is combined with more than one worker. `login_attempts` rows older than 24 hours are pruned on write (at most once every 10 minutes per database).
+   - Set strict response headers (`Content-Security-Policy` with `script-src 'self'` and `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security` in production, and `Cache-Control: no-store` on sensitive routes).
    - Moved all inline scripts and event handlers into external files (`static/js/*.js`) so `script-src` requires zero `'unsafe-inline'`.
    - Enforced `MAX_CONTENT_LENGTH` (1 MB), safe JSON parsing (`get_json(silent=True)`), strict field validation (email, username, age, gender, test payloads), masked logging, and generic client errors.
 
 6. **Server-Side Scoring & Database Hygiene**
-   - Recomputed Ishihara, D-15, and Mosaic scores exclusively server-side; removed client-score fallbacks, answer keys from `PLATE_DATA`, and `true_group` reliance from Mosaic submissions.
+   - Recomputed Ishihara, D-15, and Mosaic scores exclusively server-side (a Mosaic submission with no assigned tile in any round is rejected with HTTP 400 and saves nothing); removed client-score fallbacks, answer keys from `PLATE_DATA`, and `true_group` reliance from Mosaic submissions.
    - Switched to a `get_db()` context manager with `PRAGMA foreign_keys = ON`, `init_db()` at startup, foreign key cascade from `test_results.user_id` to `users.id`, and indexes on `email`, `username`, and `user_id`.
 
 7. **Privacy & User Data Controls**
@@ -49,9 +49,10 @@ This document summarizes the security controls implemented for the Color Vision 
 
 ## 2. Accepted / Residual Risks
 
+- **Test coverage:** the suite runs on SQLite and on PostgreSQL (`CBDS_TEST_BACKEND=postgres`); browser tests are opt-in (`pytest -m e2e`). No automated test runs against Neon itself.
 - **SQLite on Render's Ephemeral Disk:** On Render free/standard web services without a Persistent Disk, the local filesystem resets on redeploys/restarts, which would erase `test_results.db` and create/reset tables. If persistent user history is needed on Render, mount a Render Persistent Disk and point `CBDS_DB_PATH` to it (or migrate to managed PostgreSQL).
-- **Single-Worker Gunicorn Concurrency:** `Procfile` uses `--workers 1 --threads 4` (`gunicorn app:app --workers 1 --threads 4 --bind 0.0.0.0:$PORT --timeout 60`) because SQLite and the default `memory://` rate-limiter storage are process-local. Multi-worker scaling would require Redis for `RATELIMIT_STORAGE_URI` and PostgreSQL for the database.
-- **`'unsafe-inline'` in `style-src`:** Retained in `Content-Security-Policy` solely for existing template `<style>` blocks and inline style attributes; `script-src` has no `'unsafe-inline'`.
+- **Single-Worker Gunicorn Concurrency:** `Procfile` uses `--workers 1 --threads 4` (`gunicorn app:app --workers 1 --threads 4 --bind 0.0.0.0:$PORT --timeout 60`) because the default `memory://` rate-limiter storage is process-local (as is SQLite, if used). Multi-worker scaling would require Redis for `RATELIMIT_STORAGE_URI` and PostgreSQL for the database.
+- **CSP:** Neither `script-src` nor `style-src` allows `'unsafe-inline'`. Templates contain no `<style>` blocks or `style=` attributes (enforced by a regression test); styles live in `static/css/style.css` and `static/css/pages/*.css`, and dynamic values are applied from JavaScript through the CSSOM (`element.style.*`), which CSP permits.
 - **Registration & Reset Availability Messages:** By user request, `/send-otp`, `/signup`, and `/send-reset-otp` return explicit messages (`"An account with this email already exists"`, `"Username is already taken"`, `"No account found with this email address"`) for usability, protected by rate limiting and CSRF tokens. `/login` remains generic and constant-time.
 - **Guest Screening Records:** Unauthenticated users' test results remain in `test_results` with `user_id IS NULL` if never claimed by logging in. Consider a periodic cleanup job if long-term retention of guest rows is undesired.
 

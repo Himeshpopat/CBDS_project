@@ -43,6 +43,9 @@
             <a href="{{ url_for('mosaic') }}"{% if request.endpoint == 'mosaic' %} class="active-nav" aria-current="page"{% endif %}>Mosaic<span class="mobile-nav-suffix"> Test</span></a>
             {% if session.get('user_id') %}
             <a href="{{ url_for('reports') }}"{% if request.endpoint in ('reports', 'report_detail', 'unified_report') %} class="active-nav" aria-current="page"{% endif %}>Reports</a>
+            {% elif guest_has_data %}
+            <a href="{{ url_for('reports') }}"{% if request.endpoint in ('reports', 'report_detail') %} class="active-nav" aria-current="page"{% endif %}>Reports</a>
+            <a href="{{ url_for('unified_report') }}"{% if request.endpoint == 'unified_report' %} class="active-nav" aria-current="page"{% endif %}>Unified<span class="mobile-nav-suffix"> Report</span></a>
             {% endif %}
             <a href="{{ url_for('simulation') }}"{% if request.endpoint == 'simulation' %} class="active-nav" aria-current="page"{% endif %}>Simulation</a>
             <a href="{{ url_for('about') }}"{% if request.endpoint == 'about' %} class="active-nav" aria-current="page"{% endif %}>About</a>

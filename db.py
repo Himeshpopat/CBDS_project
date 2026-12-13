@@ -91,6 +91,10 @@ def convert_pg_to_sqlite_placeholders(sql: str) -> str:
                     out.append(sql[i + 1])
                     i += 2
                     continue
+                if c == "%" and i + 1 < n and sql[i + 1] == "%":
+                    # Psycopg '%%' is a literal percent sign; mirror that on SQLite.
+                    i += 2
+                    continue
                 i += 1
                 if c == "'":
                     break
@@ -130,6 +134,12 @@ def convert_pg_to_sqlite_placeholders(sql: str) -> str:
                     break
                 out.append(sql[i])
                 i += 1
+            continue
+
+        # Escaped literal percent (%%) outside quotes and comments
+        if ch == "%" and i + 1 < n and sql[i + 1] == "%":
+            out.append("%")
+            i += 2
             continue
 
         # Parameter placeholder %s outside quotes and comments
@@ -631,6 +641,51 @@ def get_test_result_by_id(result_id: int) -> dict | None:
     return dict(row) if row else None
 
 
+def _guest_session_ids() -> set[int]:
+    """Return the integer test ids recorded in the current guest session."""
+    from flask import session
+
+    ids: set[int] = set()
+    for gid in list(session.get("guest_test_ids") or []) + [session.get("guest_test_id")]:
+        if isinstance(gid, int) and not isinstance(gid, bool):
+            ids.add(gid)
+    return ids
+
+
+def guest_has_session_data() -> bool:
+    """True when a not-logged-in visitor has screening results saved in this session."""
+    from flask import session
+
+    return not session.get("user_id") and bool(_guest_session_ids())
+
+
+def get_guest_session_results(include_payloads: bool = False) -> list[dict]:
+    """Rows (newest first) for the current guest session; never other guests' rows."""
+    guest_ids = sorted(_guest_session_ids(), reverse=True)
+    if not guest_ids:
+        return []
+    # Static per-id lookups (a guest session holds at most ~11 ids) keep the SQL free of
+    # string formatting.
+    rows = []
+    with get_db() as conn:
+        for gid in guest_ids:
+            if include_payloads:
+                row = conn.execute(
+                    "SELECT id, test_type, score, total_questions, diagnosis, timestamp, report_data "
+                    "FROM test_results WHERE id = %s AND user_id IS NULL",
+                    (gid,),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT id, test_type, score, total_questions, diagnosis, timestamp "
+                    "FROM test_results WHERE id = %s AND user_id IS NULL",
+                    (gid,),
+                ).fetchone()
+            if row is not None:
+                rows.append(row)
+    return [dict(r) for r in rows]
+
+
 def _get_user_or_guest_tests() -> list[dict]:
     """Return latest-per-modality test rows owned by the logged-in user or current guest session."""
     from flask import session
@@ -638,24 +693,7 @@ def _get_user_or_guest_tests() -> list[dict]:
     user_id = session.get("user_id")
     if user_id:
         return _get_latest_modality_rows(user_id)
-
-    guest_id_set = {
-        int(gid)
-        for gid in (session.get("guest_test_ids") or [])
-        if isinstance(gid, int) and not isinstance(gid, bool)
-    }
-    if session.get("guest_test_id") is not None:
-        gid = session.get("guest_test_id")
-        if isinstance(gid, int) and not isinstance(gid, bool):
-            guest_id_set.add(gid)
-    if not guest_id_set:
-        return []
-    with get_db() as conn:
-        rows = conn.execute(
-            "SELECT id, test_type, score, total_questions, diagnosis, timestamp, report_data "
-            "FROM test_results WHERE user_id IS NULL ORDER BY id DESC LIMIT 40"
-        ).fetchall()
-    return [dict(r) for r in rows if r["id"] in guest_id_set]
+    return get_guest_session_results(include_payloads=True)
 
 
 def _get_authorized_report(report_id: int) -> dict | None:

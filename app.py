@@ -40,9 +40,12 @@ from config import (
     SMTP_HOST,  # noqa: F401
     SMTP_PORT,  # noqa: F401
     SMTP_USER,  # noqa: F401
+    detect_worker_count,
     get_ops_health,
     logger,
+    ratelimit_startup_warning,
     record_error_event,
+    resolve_ratelimit_storage_uri,
 )
 from db import (  # noqa: F401 - re-exported for backward compatibility
     DBError,
@@ -54,6 +57,8 @@ from db import (  # noqa: F401 - re-exported for backward compatibility
     _invalidate_global_stats_cache,
     get_all_test_results,
     get_db,
+    get_guest_session_results,  # noqa: F401
+    guest_has_session_data,
     get_test_result_by_id,
     init_db,
     is_postgres,
@@ -117,9 +122,14 @@ limiter = Limiter(
     key_func=get_remote_address,
     app=app,
     default_limits=["1200 per hour", "120 per minute"],
-    storage_uri=os.environ.get("RATELIMIT_STORAGE_URI", "memory://"),
+    storage_uri=resolve_ratelimit_storage_uri(),
     headers_enabled=True,
 )
+_rl_warning = ratelimit_startup_warning(
+    resolve_ratelimit_storage_uri(), detect_worker_count()
+)
+if _rl_warning:
+    logger.warning(_rl_warning)
 
 
 @limiter.request_filter
@@ -156,6 +166,9 @@ def _verify_active_session():
 
 
 _STATIC_MTIME_CACHE: dict[str, int] = {}
+_COMPRESSIBLE_STATIC_TYPES = frozenset(
+    {"text/css", "text/javascript", "application/javascript", "image/svg+xml"}
+)
 
 
 @app.context_processor
@@ -179,13 +192,19 @@ def _inject_static_version():
     return {"url_for": versioned_url_for}
 
 
+@app.context_processor
+def _inject_guest_session_flag():
+    """Expose whether a guest has session results so the navbar can show report links."""
+    return {"guest_has_data": guest_has_session_data()}
+
+
 @app.after_request
 def _set_security_headers(response):
     """Apply strict security headers on every response."""
     csp = (
         "default-src 'self'; "
         "script-src 'self'; "
-        "style-src 'self' 'unsafe-inline'; "
+        "style-src 'self'; "
         "img-src 'self' data: blob:; "
         "font-src 'self'; "
         "connect-src 'self'; "
@@ -216,6 +235,14 @@ def _set_security_headers(response):
         )
         response.headers["Pragma"] = "no-cache"
 
+    if (
+        response.direct_passthrough
+        and response.status_code == 200
+        and request.path.startswith("/static/")
+        and (response.mimetype or "").lower() in _COMPRESSIBLE_STATIC_TYPES
+    ):
+        # send_file streams static assets as passthrough, which skipped compression.
+        response.direct_passthrough = False
     if (
         not response.direct_passthrough
         and response.status_code == 200

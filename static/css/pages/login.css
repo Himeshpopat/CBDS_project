@@ -1,0 +1,52 @@
+    .login-hero { width: min(92%, 460px); }
+
+    .form-group {
+        margin-bottom: 18px;
+        text-align: left;
+        width: 100%;
+        max-width: 340px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+
+    .form-group label {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 13px;
+        color: #ccc;
+    }
+
+    .form-group input {
+        width: 100%;
+        margin-top: 0;
+        text-align: left;
+        padding: 13px 16px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.92);
+        color: #333;
+        box-sizing: border-box;
+    }
+
+    .error-message { color: #ff8a80; margin-bottom: 15px; font-size: 14px; }
+
+    .links {
+        margin-top: 22px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .links a { color: #4facfe; text-decoration: none; font-size: 14px; }
+    .links a:hover { text-decoration: underline; }
+
+    .btn-secondary {
+        background: transparent;
+        border: 2px solid rgba(255, 255, 255, 0.45);
+        padding: 11px 30px;
+        font-size: 14px;
+    }
+
+    .btn-secondary:hover { background: rgba(255, 255, 255, 0.1); box-shadow: none; }
+    .forgot-link { color: #4facfe; font-size: 13px; text-decoration: none; }
+    .forgot-link:hover { text-decoration: underline; }

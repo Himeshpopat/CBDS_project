@@ -221,3 +221,57 @@ def get_ops_health() -> dict:
         "uptime_seconds": max(0, uptime_s),
         "metrics": metrics,
     }
+
+
+# ---------------------------------------------------------------------------
+# Rate-limiter storage configuration
+# ---------------------------------------------------------------------------
+DEFAULT_RATELIMIT_STORAGE_URI = "memory://"
+_RATELIMIT_SCHEMES = (
+    "memory://",
+    "redis://",
+    "rediss://",
+    "redis+unix://",
+    "valkey://",
+    "valkeys://",
+    "memcached://",
+)
+
+
+def resolve_ratelimit_storage_uri(env=None) -> str:
+    """Return RATELIMIT_STORAGE_URI (default memory://); reject unknown schemes."""
+    env = os.environ if env is None else env
+    uri = (env.get("RATELIMIT_STORAGE_URI", "") or "").strip()
+    if not uri:
+        return DEFAULT_RATELIMIT_STORAGE_URI
+    if not uri.lower().startswith(_RATELIMIT_SCHEMES):
+        raise RuntimeError(
+            "RATELIMIT_STORAGE_URI must start with one of: "
+            + ", ".join(_RATELIMIT_SCHEMES)
+        )
+    return uri
+
+
+def detect_worker_count(env=None) -> int:
+    """Best-effort Gunicorn worker count from WEB_CONCURRENCY or GUNICORN_CMD_ARGS (default 1)."""
+    env = os.environ if env is None else env
+    raw = (env.get("WEB_CONCURRENCY", "") or "").strip()
+    if raw.isdigit() and int(raw) >= 1:
+        return int(raw)
+    match = re.search(
+        r"(?:--workers(?:=|\s+)|(?<!\S)-w\s*)(\d+)", env.get("GUNICORN_CMD_ARGS", "") or ""
+    )
+    if match and int(match.group(1)) >= 1:
+        return int(match.group(1))
+    return 1
+
+
+def ratelimit_startup_warning(storage_uri: str, workers: int) -> str | None:
+    """Return a warning when per-process memory storage is combined with >1 worker."""
+    if storage_uri.lower().startswith("memory://") and workers > 1:
+        return (
+            f"Rate limiter uses memory:// storage with {workers} workers; limits are "
+            "tracked per worker and not shared. Set RATELIMIT_STORAGE_URI to a Redis URL."
+        )
+    return None
+

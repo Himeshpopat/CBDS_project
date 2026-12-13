@@ -19,12 +19,12 @@
       <label for="answerInput">What number do you see in the plate?</label>
       <input type="text" id="answerInput" placeholder="e.g. 12 (or 0 if none)" autocomplete="off" inputmode="numeric" aria-describedby="ishiharaHint">
       <p id="ishiharaHint" class="input-hint">Type <strong>0</strong> if you cannot see any number, then press Enter or click Next Plate.</p>
-      <p id="ishiharaError" class="inline-field-error" role="alert" style="display:none;"></p>
-      <button type="button" id="nextPlateBtn" style="margin-top: 4px; width: 100%;">Next Plate →</button>
+      <p id="ishiharaError" class="inline-field-error su-11" role="alert"></p>
+      <button class="su-61" type="button" id="nextPlateBtn">Next Plate →</button>
     </div>
   </div>
 
-  <form id="ishiharaForm" action="{{ url_for('ishihara_submit') }}" method="post" style="display:none;">
+  <form class="su-11" id="ishiharaForm" action="{{ url_for('ishihara_submit') }}" method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" id="answersJsonField" name="answersJson" value="[]">
     <input type="hidden" name="displayReadinessJson" value="">
