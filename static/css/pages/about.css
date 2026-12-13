@@ -17,7 +17,12 @@
         display: flex;
         flex-direction: column;
         gap: 10px;
+        text-align: left;
         transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    #methodology {
+        margin-bottom: 26px;
     }
 
     .about-card:hover {
@@ -89,7 +94,7 @@
     .global-stats-legend {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px 14px;
+        gap: 16px 18px;
         text-align: left;
         width: 100%;
     }
@@ -124,6 +129,7 @@
 
     @media(max-width: 900px) {
         .global-stats-body { grid-template-columns: 1fr; }
+        .about-card:hover { transform: none; }
     }
 
     @media(max-width: 680px) {

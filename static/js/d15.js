@@ -323,12 +323,26 @@
     document.getElementById("d15Form").submit();
   }
 
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && touchSel !== null) {
+      e.preventDefault();
+      touchSel = null;
+      render();
+      announce("Selection cancelled.");
+    }
+  });
+
   document.addEventListener("DOMContentLoaded", function () {
     if (!document.getElementById("seqRow")) return;
     resetTray();
     const submitBtn = document.getElementById("d15SubmitBtn");
     if (submitBtn) submitBtn.addEventListener("click", submitD15);
     const resetBtn = document.getElementById("d15ResetBtn");
-    if (resetBtn) resetBtn.addEventListener("click", resetTray);
+    if (resetBtn) {
+      resetBtn.addEventListener("click", function (e) {
+        e.preventDefault();
+        resetTray();
+      });
+    }
   });
 })();

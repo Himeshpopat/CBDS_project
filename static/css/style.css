@@ -3,8 +3,12 @@
 html {
   scroll-behavior: auto !important;
   overflow-anchor: none !important;
-  overflow-x: hidden;
+  overflow-x: clip;
   max-width: 100%;
+  min-height: 100%;
+  background: linear-gradient(135deg, #0f2027 0%, #203a43 48%, #2c5364 82%, #1c1c3c 100%);
+  background-repeat: no-repeat;
+  background-color: #1c1c3c;
 }
 
 body {
@@ -21,9 +25,18 @@ body {
   text-rendering: optimizeLegibility;
   color: white;
   text-align: center;
-  overflow-x: hidden;
-  background: linear-gradient(135deg, #0f2027 0%, #203a43 48%, #2c5364 82%, #1c1c3c 100%);
-  background-attachment: fixed;
+  overflow-x: clip;
+  background: transparent;
+}
+
+a,
+a:visited {
+  color: #7dd3fc;
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  color: #bae6fd;
 }
 
 :focus-visible {
@@ -692,6 +705,10 @@ body.bw-mode {
   color: #fff !important;
 }
 
+body.bw-mode a:not(.logo):not(.skip-link) {
+  color: #e2e8f0;
+}
+
 body.bw-mode nav,
 body.bw-mode .hero h1,
 body.bw-mode .hero p,
@@ -1082,10 +1099,46 @@ body.bw-mode .mobile-mode-btn .icon-sun {
 
 /* ================= RESPONSIVE ================= */
 
-@media (max-width: 768px) {
+@media (min-width: 961px) and (max-width: 1400px) {
+  .main-nav {
+    padding: 12px 16px;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  .main-nav .logo {
+    font-size: 14.5px;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .nav-links {
+    gap: 3px;
+    flex-wrap: nowrap;
+  }
+
+  .nav-links a,
+  .nav-links .mode-btn,
+  .nav-logout-btn {
+    font-size: 13px;
+    padding: 6px 8px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 960px) {
+  html,
   body {
     background-attachment: scroll;
   }
+
+  button:hover,
+  .card:hover,
+  .home-action-card:hover {
+    transform: none;
+  }
+
   .main-nav {
     box-sizing: border-box;
     width: 100%;
@@ -1102,8 +1155,8 @@ body.bw-mode .mobile-mode-btn .icon-sun {
     min-width: 0;
     margin-left: auto;
     justify-content: flex-end;
-    font-size: clamp(12.2px, 3.45vw, 15.5px);
-    letter-spacing: 0.15px;
+    font-size: clamp(10.5px, 2.95vw, 15.5px);
+    letter-spacing: 0.05px;
     line-height: 1.2;
     text-align: right;
     white-space: nowrap;
