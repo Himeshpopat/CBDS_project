@@ -281,7 +281,7 @@
         applySimulation();
         if (!currentOrigUrl && simErr) {
           simErr.style.color = "#ffc83c";
-          simErr.textContent = "Profile preset loaded! Please select an image above to preview it.";
+          simErr.textContent = "Illustrative axis preset loaded! Please select an image above to preview it.";
           simErr.style.display = "block";
         }
       });

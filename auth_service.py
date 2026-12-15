@@ -347,11 +347,13 @@ def _verify_otp_code(
         verified_expires = (
             now + timedelta(minutes=VERIFIED_TOKEN_EXPIRY_MINUTES)
         ).isoformat()
-        conn.execute(
+        upd = conn.execute(
             "UPDATE otp_codes SET used = 1, verified_token_hash = %s, "
-            "verified_expires_at = %s, token_used = 0 WHERE id = %s",
+            "verified_expires_at = %s, token_used = 0 WHERE id = %s AND used = 0",
             (_token_hash(token), verified_expires, row["id"]),
         )
+        if upd.rowcount != 1:
+            return False, None, "Invalid or expired verification code.", 400
         return True, token, "", 200
 
 
@@ -384,9 +386,12 @@ def _consume_verified_token(
                 "UPDATE otp_codes SET token_used = 1 WHERE id = %s", (row["id"],)
             )
             return False
-        conn.execute(
-            "UPDATE otp_codes SET token_used = 1 WHERE id = %s", (row["id"],)
+        upd = conn.execute(
+            "UPDATE otp_codes SET token_used = 1 WHERE id = %s AND token_used = 0",
+            (row["id"],),
         )
+        if upd.rowcount != 1:
+            return False
     return True
 
 

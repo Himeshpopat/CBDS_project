@@ -517,23 +517,31 @@ def _get_global_stats() -> dict:
         return cached["value"]
 
     with get_db() as conn:
-        total_tests = conn.execute(
+        total_raw = conn.execute(
             "SELECT COUNT(*) AS cnt FROM test_results"
         ).fetchone()["cnt"]
         stats_rows = conn.execute(
-            "SELECT diagnosis, COUNT(*) AS count FROM test_results GROUP BY diagnosis"
+            "SELECT diagnosis, COUNT(*) AS count FROM test_results "
+            "WHERE COALESCE(diagnosis, '') NOT LIKE '%%Inconclusive%%' "
+            "AND COALESCE(diagnosis, '') NOT LIKE '%%Insufficient%%' "
+            "GROUP BY diagnosis"
         ).fetchall()
 
     merged_stats = {}
+    valid_total = 0
     for row in stats_rows:
         raw_diag = row["diagnosis"] if row["diagnosis"] else "Normal Color Vision"
         clean_diag = (
             raw_diag.replace("blind", "Blind").replace("weak", "Weak").strip()
         )
-        merged_stats[clean_diag] = merged_stats.get(clean_diag, 0) + row["count"]
+        cnt = row["count"]
+        merged_stats[clean_diag] = merged_stats.get(clean_diag, 0) + cnt
+        valid_total += cnt
 
     result = {
-        "total": total_tests,
+        "total": valid_total,
+        "total_raw": total_raw,
+        "inconclusive_count": max(0, total_raw - valid_total),
         "labels": list(merged_stats.keys()),
         "data": list(merged_stats.values()),
     }

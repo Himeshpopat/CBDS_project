@@ -62,20 +62,20 @@
             <h2>Scoring Methodology</h2>
         </div>
         <p>
-            <strong>What is scored.</strong> Ishihara answers are compared on the server with a plate key (normal reading versus red-green deficient reading) and a control plate that must be read correctly for the result to count. The D-15 arrangement is scored by an error total (the step distance between neighbouring caps beyond one) and by counting steps that jump between the poles of the Protan, Deutan and Tritan confusion axes. Mosaic scores the share of tiles grouped correctly, with a control round and confusion-pair rates for red-green and blue-yellow.
+            <strong>What is scored.</strong> Ishihara (10-plate binary screening plus diagnostic Protan/Deutan separation) compares your answers on the server against a fixed plate key and Control Plate #1, enforcing completion of all 10 served plates without grading mild/moderate/strong severity. The Farnsworth D-15 web adaptation (double-anchored 14 movable caps) scores cap-step error, exact pole crossings, and CIE L*u*v* Vingrys &amp; King-Smith (1988) moment-of-inertia confusion/selectivity indices (C, S, &theta;) to flag non-selective or random arrangements as inconclusive. Mosaic scores tile grouping using cone-confusion sRGB approximations across Control, Red-Green, and Blue-Yellow rounds.
         </p>
         <p>
-            <strong>Sources.</strong> Ishihara, <em>Tests for Colour-Blindness</em> (answer key); Farnsworth, <em>The Farnsworth Dichotomous Test for Color Blindness, Panel D-15</em>; Vingrys and King-Smith (1988), quantitative scoring of the D-15 and its confusion axes; Machado, Oliveira and Fernandes (2009) for the simulator. The D-15 error total here is a simplified cap-number version, not the colorimetric score from the original paper. The Mosaic test is a custom heuristic with no published norms.
+            <strong>Sources.</strong> Ishihara pseudoisochromatic plate key (historical educational reproductions at mixed web resolutions 233px–640px, non-commercial awareness use only); Farnsworth, <em>The Farnsworth Dichotomous Test for Color Blindness, Panel D-15</em>; Vingrys and King-Smith (1988) quantitative D-15 moment analysis; Machado, Oliveira and Fernandes (2009) linear-sRGB LMS simulation matrices. The D-15 palette uses approximate uncalibrated sRGB swatches (not standardized Munsell 5/4 pigment caps). The Mosaic test is an experimental unvalidated screening heuristic with no published clinical norms.
         </p>
         <p>
-            <strong>Limits.</strong> Screens are not calibrated, so brightness, white point and colour filters change what you see. This is screening, not diagnosis, and it has not been validated against clinical testing, so no accuracy figures are claimed. Only an eye-care professional can diagnose a colour vision deficiency.
+            <strong>Limits.</strong> Consumer screens are not calibrated for luminance or color gamut, so brightness, white point, and OS colour filters alter appearance. This is screening, not diagnosis or a severity measurement, and no accuracy, sensitivity, or specificity figures are claimed. Consult a licensed eye-care professional for formal evaluation.
         </p>
     </div>
 
     <div class="glass-panel global-stats-card">
         <div class="global-stats-header">
             <h2>Global Screening Statistics</h2>
-            <p class="global-stats-sub">Aggregated across <strong class="tabular-nums">{{ global_stats.total }}</strong> tests taken</p>
+            <p class="global-stats-sub">Aggregated across <strong class="tabular-nums">{{ global_stats.total }}</strong> valid screenings{% if global_stats.inconclusive_count %} ({{ global_stats.inconclusive_count }} inconclusive excluded){% endif %}</p>
         </div>
         <div class="global-stats-body">
             <div class="global-chart-wrap">

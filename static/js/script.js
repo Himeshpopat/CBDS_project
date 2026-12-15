@@ -17,7 +17,9 @@ document.addEventListener("DOMContentLoaded", function () {
   if (localStorage.getItem("mode") === "bw") {
     document.body.classList.add("bw-mode");
   }
+  const initialBw = document.body.classList.contains("bw-mode");
   document.querySelectorAll(".mode-btn").forEach(function (btn) {
+    btn.setAttribute("aria-pressed", initialBw ? "true" : "false");
     btn.addEventListener("click", toggleBW);
   });
 
@@ -270,6 +272,7 @@ function drawD15Diagram(canvasId, userOrder) {
   });
 
   const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   const cx = canvas.width / 2;
   const cy = canvas.height / 2;
   const R = canvas.width / 2 - 38;
@@ -552,8 +555,9 @@ function mosaicSubmitRound() {
 // =============================================================================
 function toggleBW() {
   document.body.classList.toggle("bw-mode");
-  localStorage.setItem(
-    "mode",
-    document.body.classList.contains("bw-mode") ? "bw" : "color"
-  );
+  const isBw = document.body.classList.contains("bw-mode");
+  document.querySelectorAll(".mode-btn").forEach(function (btn) {
+    btn.setAttribute("aria-pressed", isBw ? "true" : "false");
+  });
+  localStorage.setItem("mode", isBw ? "bw" : "color");
 }

@@ -275,13 +275,16 @@
           if (touchSel === null) {
             touchSel = idx;
             render();
+            announce("Selected " + cap.label + " disc at position " + (idx + 1) + ". Tap another disc to move or press Escape to cancel.");
           } else if (touchSel === idx) {
             touchSel = null;
             render();
+            announce("Deselected disc at position " + (idx + 1) + ".");
           } else {
             const sel = touchSel;
             touchSel = null;
             moveDisc(sel, idx);
+            announce("Moved disc to position " + (idx + 1) + " of " + order.length + ".");
           }
         }
       });

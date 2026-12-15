@@ -1,6 +1,7 @@
-"""Pure clinical screening, Display Readiness, and Unified Profile scoring engine."""
+"""Pure screening scoring, Display Readiness, Vingrys & King-Smith D-15, and Unified Profile engine."""
 
 import json
+import math
 
 def _parse_display_readiness(raw_json: str) -> dict:
     """Validate and summarize browser-side display readiness self-check metadata."""
@@ -94,6 +95,8 @@ def _classify_modality_finding(test_type: str, diagnosis: str, rdata: dict) -> d
         tier = "mild"
     elif "borderline" in dlow or "possible" in dlow:
         tier = "borderline"
+    elif test_type == "ishihara":
+        tier = "ungraded"
     else:
         tier = "moderate"
 
@@ -215,7 +218,7 @@ def build_unified_profile(tests: list[dict]) -> dict:
     abnormal_axes = [m["axis"] for m in abnormal_mods]
 
     def _highest_tier(mods):
-        rank = {"normal": 0, "borderline": 1, "mild": 2, "moderate": 3, "severe": 4}
+        rank = {"normal": 0, "borderline": 1, "mild": 2, "ungraded": 2, "moderate": 3, "severe": 4}
         return max((m["tier"] for m in mods), key=lambda t: rank.get(t, 0))
 
     # Determine consensus title, agreement level, and explanation
@@ -275,41 +278,41 @@ def build_unified_profile(tests: list[dict]) -> dict:
             agreement_level = "Consistent"
             chosen_axis = specific_axes[0] if specific_axes else abnormal_axes[0]
             est_tier = _highest_tier(abnormal_mods)
-            tier_title = est_tier.capitalize()
-            consensus_title = f"Consistent {chosen_axis} Screening Signal ({tier_title})"
+            tier_suffix = f" ({est_tier.capitalize()})" if est_tier in {"borderline", "mild", "moderate", "severe"} else ""
+            consensus_title = f"Consistent {chosen_axis} Screening Signal{tier_suffix}"
             clinical_explanation = (
                 f"Multiple screening modalities independently flagged the {chosen_axis} pathway. "
-                "Because online displays are uncalibrated, severity tiers are screening estimates rather than formal diagnoses."
+                "Because online screening tests on uncalibrated displays cannot quantify cone-loss degree, formal clinical testing is required for severity grading."
             )
         else:
             agreement_level = "Partial Agreement" if len(valid_mods) >= 2 else "Single-Test Screening Only"
             chosen_axis = specific_axes[0] if specific_axes else abnormal_axes[0]
             est_tier = _highest_tier(abnormal_mods)
-            consensus_title = f"{chosen_axis} Screening Signal ({est_tier.capitalize()})"
+            tier_suffix = f" ({est_tier.capitalize()})" if est_tier in {"borderline", "mild", "moderate", "severe"} else ""
+            consensus_title = f"{chosen_axis} Screening Signal{tier_suffix}"
             clinical_explanation = (
                 "Available valid screening data suggests reduced color discrimination along the flagged pathway. "
                 "Completing all three modalities improves cross-validation."
             )
 
-        # Derive personalized simulator preset
-        severity_map = {"borderline": 35, "mild": 45, "moderate": 70, "severe": 100}
-        sim_severity = severity_map.get(est_tier, 65)
+        # Derive illustrative axis preset (online screening cannot estimate quantitative % severity)
+        sim_severity = 100
         if chosen_axis == "Protan":
             sim_axis = "protanopia"
-            sim_label = f"Estimated Protan ({est_tier.capitalize()}, {sim_severity}%)"
-            sim_note = "Estimated from your screening profile using Machado (2009) linear-sRGB interpolation."
+            sim_label = "Protan Axis Preview (Illustrative)"
+            sim_note = "Matches the Protan pathway flagged in screening. Online screening cannot measure cone-loss percentages; preview defaults to dichromacy (use the slider to compare strengths via Machado, 2009)."
         elif chosen_axis == "Deutan":
             sim_axis = "deuteranopia"
-            sim_label = f"Estimated Deutan ({est_tier.capitalize()}, {sim_severity}%)"
-            sim_note = "Estimated from your screening profile using Machado (2009) linear-sRGB interpolation."
+            sim_label = "Deutan Axis Preview (Illustrative)"
+            sim_note = "Matches the Deutan pathway flagged in screening. Online screening cannot measure cone-loss percentages; preview defaults to dichromacy (use the slider to compare strengths via Machado, 2009)."
         elif chosen_axis == "Tritan":
             sim_axis = "tritanopia"
-            sim_label = f"Estimated Tritan ({est_tier.capitalize()}, {sim_severity}%)"
-            sim_note = "Estimated from your screening profile using Machado (2009) linear-sRGB interpolation."
+            sim_label = "Tritan Axis Preview (Illustrative)"
+            sim_note = "Matches the Tritan pathway flagged in screening. Online screening cannot measure cone-loss percentages; preview defaults to dichromacy (use the slider to compare strengths via Machado, 2009)."
         else:
             sim_axis = "deuteranopia"
-            sim_label = f"Estimated Red-Green ({est_tier.capitalize()}, {sim_severity}%)"
-            sim_note = "Axis was not separated between Protan/Deutan; preview defaults to Deutan (most common red-green type)."
+            sim_label = "Red-Green Axis Preview (Illustrative)"
+            sim_note = "Screening flagged the red-green pathway without separating Protan vs. Deutan; preview illustrates Deuteranopia (Machado, 2009). Adjust the slider to explore perceptual range."
 
     return {
         "has_data": True,
@@ -341,7 +344,6 @@ ISHIHARA_PLATES = [
         "normal_answer": "12",
         "protan_answer": "12",
         "deutan_answer": "12",
-        "description": "12",
     },
     {
         "id": 2,
@@ -350,7 +352,6 @@ ISHIHARA_PLATES = [
         "normal_answer": "8",
         "protan_answer": "3",
         "deutan_answer": "3",
-        "description": "8",
     },
     {
         "id": 3,
@@ -359,7 +360,6 @@ ISHIHARA_PLATES = [
         "normal_answer": "29",
         "protan_answer": "70",
         "deutan_answer": "70",
-        "description": "29",
     },
     {
         "id": 4,
@@ -368,7 +368,6 @@ ISHIHARA_PLATES = [
         "normal_answer": "2",
         "protan_answer": "",
         "deutan_answer": "",
-        "description": "2",
     },
     {
         "id": 5,
@@ -377,7 +376,6 @@ ISHIHARA_PLATES = [
         "normal_answer": "3",
         "protan_answer": "5",
         "deutan_answer": "5",
-        "description": "3",
     },
     {
         "id": 6,
@@ -386,7 +384,6 @@ ISHIHARA_PLATES = [
         "normal_answer": "15",
         "protan_answer": "17",
         "deutan_answer": "17",
-        "description": "15",
     },
     {
         "id": 7,
@@ -395,7 +392,6 @@ ISHIHARA_PLATES = [
         "normal_answer": "74",
         "protan_answer": "21",
         "deutan_answer": "21",
-        "description": "74",
     },
     {
         "id": 8,
@@ -404,7 +400,6 @@ ISHIHARA_PLATES = [
         "normal_answer": "6",
         "protan_answer": "",
         "deutan_answer": "",
-        "description": "6",
     },
     {
         "id": 9,
@@ -413,7 +408,6 @@ ISHIHARA_PLATES = [
         "normal_answer": "45",
         "protan_answer": "",
         "deutan_answer": "",
-        "description": "45",
     },
     {
         "id": 10,
@@ -422,7 +416,6 @@ ISHIHARA_PLATES = [
         "normal_answer": "5",
         "protan_answer": "",
         "deutan_answer": "",
-        "description": "5",
     },
     {
         "id": 11,
@@ -431,7 +424,6 @@ ISHIHARA_PLATES = [
         "normal_answer": "7",
         "protan_answer": "",
         "deutan_answer": "",
-        "description": "7",
     },
     {
         "id": 12,
@@ -440,7 +432,6 @@ ISHIHARA_PLATES = [
         "normal_answer": "16",
         "protan_answer": "",
         "deutan_answer": "",
-        "description": "16",
     },
     {
         "id": 13,
@@ -449,7 +440,6 @@ ISHIHARA_PLATES = [
         "normal_answer": "73",
         "protan_answer": "",
         "deutan_answer": "",
-        "description": "73",
     },
     {
         "id": 14,
@@ -458,7 +448,6 @@ ISHIHARA_PLATES = [
         "normal_answer": "26",
         "protan_answer": "6",
         "deutan_answer": "2",
-        "description": "26",
     },
     {
         "id": 15,
@@ -467,7 +456,6 @@ ISHIHARA_PLATES = [
         "normal_answer": "42",
         "protan_answer": "2",
         "deutan_answer": "4",
-        "description": "42",
     },
 ]
 
@@ -558,9 +546,13 @@ def build_ishihara_diagnosis(
     total: int,
     scored_answers: list = None,
 ) -> str:
-    """Produce a clinically responsible screening finding from aggregated plate scores."""
-    if total <= 0:
-        return "Insufficient data to determine result."
+    """
+    Produce a screening finding from aggregated plate scores.
+    Shortened 10-plate draws support binary pass/refer screening plus Protan/Deutan
+    separation only when diagnostic plates separate cleanly — without invented severity tiers.
+    """
+    if total < 10:
+        return "Test Inconclusive (Incomplete Plate Set — Minimum 10 Plates Required)"
 
     if scored_answers:
         for ans in scored_answers:
@@ -568,43 +560,20 @@ def build_ishihara_diagnosis(
                 return "Test Inconclusive (Control Plate #1 Missed — Verify Display & Viewing Conditions)"
 
     normal_pct = normal_score / total
-    cb_score = (
-        scored_answers
-        and sum(1 for a in scored_answers if a.get("result") == "colorblind")
-    ) or 0
-
     if normal_pct >= 0.90:
         return "Normal Color Vision"
 
-    if normal_pct >= 0.70:
-        if protan_score > 0 and protan_score > deutan_score:
-            return "Mild Protan Screening Signal (Weak Red Sensitivity)"
-        if deutan_score > 0 and deutan_score > protan_score:
-            return "Mild Deutan Screening Signal (Weak Green Sensitivity)"
-        return "Mild Color Vision Screening Signal (Axis Unclear)"
+    if protan_score > deutan_score and protan_score >= 1:
+        return "Red-Green Screening Signal (Protan-Leaning Axis)"
 
-    protan_dominant = protan_score > deutan_score
-    deutan_dominant = deutan_score > protan_score
-    protan_pct = protan_score / total
-    deutan_pct = deutan_score / total
+    if deutan_score > protan_score and deutan_score >= 1:
+        return "Red-Green Screening Signal (Deutan-Leaning Axis)"
 
-    if protan_dominant:
-        if protan_pct >= 0.20:
-            return "Protan Screening Signal (Strong Red-Green Pattern)"
-        return "Protan Screening Signal (Moderate Red-Green Pattern)"
-
-    if deutan_dominant:
-        if deutan_pct >= 0.20:
-            return "Deutan Screening Signal (Strong Red-Green Pattern)"
-        return "Deutan Screening Signal (Moderate Red-Green Pattern)"
-
-    if cb_score > 0 or (normal_pct < 0.50):
-        return "Red-Green Color Vision Screening Signal (Axis Unclear)"
-
-    return "Possible Color Vision Deficiency (Borderline Result)"
+    return "Red-Green Color Vision Screening Signal (Axis Unclear)"
 
 
-# Farnsworth D-15 — Munsell-calibrated clinical sRGB caps & confusion axes
+# Farnsworth D-15 — double-anchored 14-movable-cap (16-cap total) uncalibrated sRGB web adaptation
+# (NOT physical Munsell 5/4 pigment caps; scored via cap-step TES + exact poles + CIE L*u*v* VKS moments)
 D15_CAPS = [
     {"id": 0, "label": "Cap 0", "hex": "#3776a1"},
     {"id": 1, "label": "Cap 1", "hex": "#38829b"},
@@ -636,7 +605,56 @@ def _step_error(a: int, b: int) -> int:
     return max(0, abs(b - a) - 1)
 
 
+def _srgb_hex_to_luv(hex_color: str) -> tuple[float, float, float]:
+    """Convert IEC 61966-2-1 D65 sRGB hex color to CIE L*u*v* coordinates."""
+    h = hex_color.lstrip("#")
+    r, g, b = (int(h[i : i + 2], 16) / 255.0 for i in (0, 2, 4))
+    lr = r / 12.92 if r <= 0.04045 else ((r + 0.055) / 1.055) ** 2.4
+    lg = g / 12.92 if g <= 0.04045 else ((g + 0.055) / 1.055) ** 2.4
+    lb = b / 12.92 if b <= 0.04045 else ((b + 0.055) / 1.055) ** 2.4
+    x = 0.4124564 * lr + 0.3575761 * lg + 0.1804375 * lb
+    y = 0.2126729 * lr + 0.7151522 * lg + 0.0721750 * lb
+    z = 0.0193339 * lr + 0.1191920 * lg + 0.9503041 * lb
+    xn, yn, zn = 0.95047, 1.00000, 1.08883
+    denom = x + 15.0 * y + 3.0 * z
+    up = (4.0 * x / denom) if denom > 1e-12 else 0.0
+    vp = (9.0 * y / denom) if denom > 1e-12 else 0.0
+    dn = xn + 15.0 * yn + 3.0 * zn
+    un, vn = 4.0 * xn / dn, 9.0 * yn / dn
+    yr = y / yn
+    l_star = 116.0 * (yr ** (1.0 / 3.0)) - 16.0 if yr > (6.0 / 29.0) ** 3 else ((29.0 / 3.0) ** 3) * yr
+    return l_star, 13.0 * l_star * (up - un), 13.0 * l_star * (vp - vn)
+
+
+_D15_LUV = [_srgb_hex_to_luv(cap["hex"]) for cap in D15_CAPS]
+
+
+def _vks_moments_raw(order: list[int]) -> tuple[float, float, float]:
+    """Compute Vingrys & King-Smith (1988) major/minor radii and confusion angle (degrees)."""
+    dus, dvs = [], []
+    for i in range(len(order) - 1):
+        _, u1, v1 = _D15_LUV[order[i]]
+        _, u2, v2 = _D15_LUV[order[i + 1]]
+        dus.append(u2 - u1)
+        dvs.append(v2 - v1)
+    n = len(dus)
+    if n == 0:
+        return 0.0, 0.0, 0.0
+    su2 = sum(du * du for du in dus)
+    sv2 = sum(dv * dv for dv in dvs)
+    suv = sum(du * dv for du, dv in zip(dus, dvs))
+    angle = math.degrees(0.5 * math.atan2(2.0 * suv, su2 - sv2))
+    tmp = math.hypot(su2 - sv2, 2.0 * suv)
+    rmaj = math.sqrt(0.5 * (su2 + sv2 + tmp) / n)
+    rmin = math.sqrt(max(0.0, 0.5 * (su2 + sv2 - tmp)) / n)
+    return rmaj, rmin, angle
+
+
+_D15_IDEAL_MAJ = _vks_moments_raw(CORRECT_D15_ORDER)[0]
+
+
 def _count_crossings(user_order: list) -> dict:
+    """Count transitions bridging exact opposite confusion poles (no overlapping +/-1 tolerance)."""
     crossings = {axis: 0 for axis in D15_CONFUSION_AXES}
 
     for i in range(len(user_order) - 1):
@@ -644,19 +662,14 @@ def _count_crossings(user_order: list) -> dict:
         b = user_order[i + 1]
 
         for axis_name, (pole1, pole2) in D15_CONFUSION_AXES.items():
-            def near(cap_id, pole):
-                return any(abs(cap_id - p) <= 1 for p in pole)
-
-            if (near(a, pole1) and near(b, pole2)) or (
-                near(a, pole2) and near(b, pole1)
-            ):
+            if (a in pole1 and b in pole2) or (a in pole2 and b in pole1):
                 crossings[axis_name] += 1
 
     return crossings
 
 
 def score_d15(user_order: list) -> dict:
-    """Score a Farnsworth D-15 arrangement."""
+    """Score a Farnsworth D-15 arrangement with step TES, exact crossings, and VKS moments."""
     cap_map = {c["id"]: c for c in D15_CAPS}
     total_error = 0
     sequence = []
@@ -679,36 +692,67 @@ def score_d15(user_order: list) -> dict:
     axis_crossings = _count_crossings(user_order)
     total_crossings = sum(axis_crossings.values())
 
+    rmaj, rmin, vks_angle = _vks_moments_raw(user_order)
+    c_index = round(rmaj / _D15_IDEAL_MAJ, 2) if _D15_IDEAL_MAJ > 0 else 1.0
+    s_index = round(rmaj / rmin if rmin > 1e-9 else 99.0, 2)
+
     dominant_axis = None
-    if total_crossings > 0:
-        dominant_axis = max(axis_crossings, key=axis_crossings.get)
-        if axis_crossings[dominant_axis] == 0:
-            dominant_axis = None
+    if c_index >= 1.50 and s_index >= 1.85:
+        if abs(vks_angle) >= 50.0:
+            dominant_axis = "Tritan"
+        elif vks_angle >= -6.5:
+            dominant_axis = "Protan"
+        else:
+            dominant_axis = "Deutan"
+    elif total_crossings > 0:
+        best_axis = max(axis_crossings, key=axis_crossings.get)
+        if axis_crossings[best_axis] > 0:
+            dominant_axis = best_axis
 
     return {
         "total_error_score": total_error,
         "crossings": total_crossings,
         "confusion_axis": dominant_axis,
         "axis_crossings": axis_crossings,
+        "c_index": c_index,
+        "s_index": s_index,
+        "confusion_angle": round(vks_angle, 1),
         "sequence": sequence,
         "full_order": user_order,
     }
 
 
 def diagnose_d15(summary: dict) -> str:
-    """Produce a non-diagnostic screening finding from the D-15 scoring summary."""
+    """Produce a non-diagnostic screening finding using VKS scatter gating and crossing analysis."""
     error = summary.get("total_error_score", 0)
     cross = summary.get("crossings", 0)
     axis = summary.get("confusion_axis")
     ac = summary.get("axis_crossings", {})
+    has_vks = "s_index" in summary and "c_index" in summary
+    c_index = summary.get("c_index", 1.0)
+    s_index = summary.get("s_index", 2.0)
 
     if error == 0 and cross == 0:
         return "Normal Color Vision"
 
-    if error <= 4 and cross == 0:
+    if error <= 4 and cross == 0 and (not has_vks or c_index < 1.50):
         return "Near Normal Color Vision (Minor Arrangement Errors)"
 
-    if error >= 16 and cross <= 1:
+    if has_vks:
+        if (c_index >= 1.50 or error >= 12) and s_index < 1.85:
+            return "Test Inconclusive (High Scatter / Non-Selective or Reversed Pattern — Please Retest)"
+        if c_index >= 2.20 and cross == 0:
+            return "Test Inconclusive (Unpatterned Large Deviation — Please Retest)"
+        min_axis_cross = 1 if axis == "Tritan" else 2
+        if c_index >= 3.00 and (s_index < 2.15 or ac.get(axis, 0) < min_axis_cross):
+            return "Test Inconclusive (High Scatter / Unpatterned Severe Deviation — Please Retest)"
+        if s_index >= 1.85 and c_index >= 1.60 and axis in {"Protan", "Deutan", "Tritan"}:
+            if c_index >= 2.50 or ac.get(axis, 0) >= 3:
+                family = "Blue-Yellow" if axis == "Tritan" else "Red-Green"
+                return f"Severe {axis} Screening Signal (Strong {family} Axis)"
+            family = "Blue-Yellow" if axis == "Tritan" else "Red-Green"
+            return f"Moderate {axis} Screening Signal ({family} Axis)"
+    elif error >= 16 and cross <= 1:
         return "Test Inconclusive (High Arrangement Error / Possible Reversed Sequence — Please Retest)"
 
     if cross == 1:
@@ -758,18 +802,20 @@ def _build_tiles(group_colors):
     return tiles
 
 
+# Confusion-axis sRGB heuristic groups derived via Machado (2009) linear-sRGB LMS projection
+# (Experimental unvalidated screening heuristic without clinical norms)
 _RG_PLATE_GROUPS = [
-    ["#c0392b", "#e74c3c", "#e55039", "#d32f2f", "#f44336", "#b71c1c", "#ef9a9a", "#ef5350", "#c62828"],
-    ["#27ae60", "#2ecc71", "#43a047", "#388e3c", "#66bb6a", "#1b5e20", "#a5d6a7", "#4caf50", "#2e7d32"],
-    ["#1565c0", "#1976d2", "#1e88e5", "#2196f3", "#42a5f5", "#0d47a1", "#90caf9", "#64b5f6", "#2979ff"],
-    ["#6a1b9a", "#7b1fa2", "#8e24aa", "#9c27b0", "#ab47bc", "#4a148c", "#ce93d8", "#ba68c8", "#8e44ad"],
+    ["#aa746c", "#ad8866", "#b08071", "#b47d72", "#a48866", "#a78860", "#a97c70", "#b0836d", "#ac8963"],
+    ["#658a6b", "#639c65", "#729370", "#818f71", "#5a9a65", "#76965f", "#5d916f", "#599a6b", "#7a9862"],
+    ["#276fca", "#2774cc", "#2779ce", "#357dd1", "#3f81d3", "#4885d5", "#5089d7", "#578dd9", "#5d90db"],
+    ["#9527bc", "#982cbe", "#9b38c0", "#9f42c3", "#a24bc5", "#a552c8", "#a859ca", "#ab5fcc", "#ad65ce"],
 ]
 
 _BY_PLATE_GROUPS = [
-    ["#1565c0", "#1976d2", "#1e88e5", "#2196f3", "#42a5f5", "#0d47a1", "#90caf9", "#64b5f6", "#2979ff"],
-    ["#f9a825", "#f57f17", "#ffb300", "#ffa000", "#ff8f00", "#e65100", "#ffe082", "#ffca28", "#fb8c00"],
-    ["#c0392b", "#e74c3c", "#e55039", "#d32f2f", "#f44336", "#b71c1c", "#ef9a9a", "#ef5350", "#c62828"],
-    ["#27ae60", "#2ecc71", "#43a047", "#388e3c", "#66bb6a", "#1b5e20", "#a5d6a7", "#4caf50", "#2e7d32"],
+    ["#9297b0", "#917ca7", "#a78bad", "#a599b9", "#99a5ba", "#95709b", "#99769f", "#a392b4", "#9e8aaa"],
+    ["#86ab76", "#9b8f70", "#8b9e6b", "#a58f8a", "#949b83", "#98a291", "#ae8a6a", "#89a787", "#8ea178"],
+    ["#d72738", "#d92742", "#db304b", "#dd3c52", "#df4559", "#e14d5f", "#e35565", "#e55b6a", "#e7616f"],
+    ["#27ba59", "#35bc5f", "#3fbf65", "#48c16a", "#50c46f", "#57c674", "#5dc879", "#63cb7d", "#69cd81"],
 ]
 
 _CONTROL_PLATE_GROUPS = [
@@ -792,14 +838,14 @@ MOSAIC_PLATES = [
         "type": "rg",
         "tiles": _build_tiles(_RG_PLATE_GROUPS),
         "group_labels": ["Group A", "Group B", "Group C", "Group D"],
-        "group_swatches": ["#e74c3c", "#2ecc71", "#2196f3", "#9c27b0"],
+        "group_swatches": ["#aa746c", "#658a6b", "#3f81d3", "#a24bc5"],
     },
     {
         "id": 3,
         "type": "by",
         "tiles": _build_tiles(_BY_PLATE_GROUPS),
         "group_labels": ["Group A", "Group B", "Group C", "Group D"],
-        "group_swatches": ["#2196f3", "#ffb300", "#e74c3c", "#2ecc71"],
+        "group_swatches": ["#9e8aaa", "#949b83", "#df4559", "#50c46f"],
     },
 ]
 
@@ -852,6 +898,14 @@ def diagnose_mosaic(summary: dict) -> str:
     ctrl_acc = summary.get("control_accuracy", 1.0)
     if ctrl_acc < 0.5:
         return "Test Inconclusive (Control Plate Accuracy Below Threshold)"
+
+    if "rg_assigned" in summary and "by_assigned" in summary:
+        rg_tot = summary.get("rg_total") or 0
+        by_tot = summary.get("by_total") or 0
+        if (rg_tot > 0 and summary.get("rg_assigned", 0) < rg_tot * 0.5) or (
+            by_tot > 0 and summary.get("by_assigned", 0) < by_tot * 0.5
+        ):
+            return "Test Inconclusive (Incomplete Axis Grouping — Please Complete All Rounds)"
 
     rg_err = summary.get("total_rg_errors", 0)
     trit_err = summary.get("total_tritan_errors", 0)

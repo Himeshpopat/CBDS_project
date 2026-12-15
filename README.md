@@ -7,7 +7,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20App-Render-4facfe?style=for-the-badge&logo=render&logoColor=white)](https://color-blindness-app.onrender.com)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.1.3-000000?style=for-the-badge&logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
-[![Tests](https://img.shields.io/badge/Pytest-83%20Passing%20%2B%201%20skipped-2ea44f?style=for-the-badge&logo=pytest&logoColor=white)](tests/test_security.py)
+[![Tests](https://img.shields.io/badge/Pytest-86%20Passing%20%2B%202%20skipped-2ea44f?style=for-the-badge&logo=pytest&logoColor=white)](tests/test_security.py)
 [![Security](https://img.shields.io/badge/Bandit-0%20Issues-ff512f?style=for-the-badge&logo=owasp&logoColor=white)](SECURITY.md)
 
 <br/>
@@ -46,9 +46,9 @@
 - Captures passive browser gamut (`p3` / `srgb`) and UI accessibility mode (`bw-mode`) telemetry, persisting across the session via `sessionStorage` and recording `Optimal (User-Verified)`, `Suboptimal (Conditions Flagged)`, or `Unverified` onto saved reports and PDFs.
 
 ### 2. Multi-Modality Screening Suite
-- **Ishihara Plate Test (`/test`):** Administers Control Plate #1 (`12`) first to verify visual comprehension, followed by 9 randomized plates from a 15-plate bank (diagnostic, transformation, and vanishing plates). Strictly server-scored (`_score_plate`, `build_ishihara_diagnosis`).
-- **Farnsworth D-15 Arrangement (`/d15`):** Interactive double-anchored 14-movable-cap (16-cap total: fixed `START` cap `0` and `END` cap `15` with 14 movable discs) web adaptation with unified **Pointer Events** drag-and-drop (mouse, trackpad, and mobile touch), tap-to-swap, and full keyboard navigation (`Tab`, `Enter`/`Space`, `ArrowLeft`/`ArrowRight`, `Home`/`End`, `Escape`). Computes Total Error Score (`_step_error`), Protan/Deutan/Tritan confusion-axis crossings (`_count_crossings`), and renders a HiDPI Canvas polar diagram.
-- **Mosaic Color Test (`/mosaic`):** 3 rounds × 36 tiles (Control, Red-Green, Blue-Yellow) with control-plate gating (`< 50%` accuracy flagged inconclusive) and confusion-tile normalized scoring (`diagnose_mosaic`).
+- **Ishihara Plate Test (`/test`):** Administers Control Plate #1 (`12`) first to verify visual comprehension, followed by 9 randomized plates from a 15-plate bank (`233px–640px` historical educational reproductions; educational awareness only). Server binds `session["ishihara_expected_ids"]`, omits answer keys from the client payload, and evaluates binary pass/refer + Protan/Deutan separation without claiming mild/moderate/strong severity (`_score_plate`, `build_ishihara_diagnosis`).
+- **Farnsworth D-15 Arrangement (`/d15`):** Interactive double-anchored 14-movable-cap (16-cap total: fixed `START` cap `0` and `END` cap `15` with 14 movable discs) uncalibrated sRGB web adaptation (not standardized Munsell 5/4 pigment caps) with unified **Pointer Events** drag-and-drop (mouse, trackpad, and mobile touch), tap-to-swap, and full keyboard navigation (`Tab`, `Enter`/`Space`, `ArrowLeft`/`ArrowRight`, `Home`/`End`, `Escape`). Computes Total Error Score (`_step_error`), exact confusion-axis crossings (`_count_crossings`), CIE $L^*u^*v^*$ Vingrys & King-Smith (1988) moment-of-inertia indices (`c_index`, `s_index`, `confusion_angle`) to gate non-selective/random orders inconclusive, and renders a HiDPI Canvas polar diagram.
+- **Mosaic Color Test (`/mosaic`):** Experimental, unvalidated 3 rounds × 36 tiles heuristic (Control, Red-Green, Blue-Yellow) using Machado (2009) cone-confusion sRGB approximations with no published clinical norms, control-plate gating (`< 50%` accuracy flagged inconclusive), and confusion-tile normalized scoring (`diagnose_mosaic`).
 
 ### 3. Unified Cross-Test Profile & Screening PDFs (`/unified-report`, `/reports`)
 - **Cross-Test Synthesis (`build_unified_profile`):** Combines the latest Ishihara, D-15, and Mosaic results into a unified screening profile for both logged-in users and active guest sessions.
@@ -58,7 +58,7 @@
 ### 4. Personalized Browser-Local Simulator (`PS` — `/simulation`)
 - Processes uploaded images **100% locally in browser `<canvas>`** memory (zero server uploads).
 - Implements **Machado et al. (2009)** linear-sRGB LMS dichromacy matrices with precomputed gamma LUTs and continuous **Severity Interpolation (`0%–100%`)**.
-- Includes a 1-click **"Apply My Profile"** preset derived from the user's Unified Screening Profile, with real-time `requestAnimationFrame` slider updates and reused TypedArray buffers.
+- Includes a 1-click **"Apply My Profile"** illustrative axis preset derived from the user's Unified Screening Profile (cannot infer cone-loss percentages; defaults to dichromacy endpoint while manual slider explores 0%–100%), with real-time `requestAnimationFrame` slider updates and reused TypedArray buffers.
 
 ### 5. Analytics, Accounts & Privacy Controls
 - **Zero-Dependency HiDPI Canvas Charts (`charts.js`):** Interactive doughnut and timeline charts on `/about` (global stats) and `/reports` (personal analytics).
@@ -118,15 +118,15 @@ flowchart TD
 
 ## Algorithms & Screening Methodology
 
-1. **Ishihara Pseudoisochromatic Scoring (`_score_plate`, `build_ishihara_diagnosis`)**
-   - Plate #1 (`control`, numeral `"12"`) gates test validity; missing Plate #1 flags the session inconclusive.
-   - Separates `vanishing`, `transformation`, `hidden`, and `diagnostic` (`26`, `42`) plates to compute normal accuracy and Protan vs. Deutan signal dominance.
-2. **Farnsworth D-15 Polar & Axis Analysis (`score_d15`, `diagnose_d15`)**
-   - Total Error Score sums adjacent step deviations $\sum \max(0, |c_{i+1} - c_i| - 1)$ across the 16-cap sequence.
-   - Confusion-axis crossings count transitions bridging opposing color poles for **Protan** (`{1,2} ↔ {12,13}`), **Deutan** (`{4,5} ↔ {10,11}`), and **Tritan** (`{6,7} ↔ {14,15}`) with $\pm 1$ neighbor tolerance.
-3. **Mosaic Confusion Normalization (`_score_mosaic_plate`, `diagnose_mosaic`)**
+1. **Ishihara Pseudoisochromatic Screening (`_score_plate`, `build_ishihara_diagnosis`)**
+   - `GET /test` binds the 10 issued plate IDs in `session["ishihara_expected_ids"]` and omits answer strings from client HTML/JSON; `/ishihara-submit` rejects incomplete or mismatched plate sets (`HTTP 400`).
+   - Plate #1 (`control`, numeral `"12"`) gates test validity; missing Plate #1 flags the session inconclusive, and binary pass/refer + diagnostic (`26`, `42`) axis separation avoids invented mild/moderate/strong tiers.
+2. **Farnsworth D-15 Polar & Moment Analysis (`score_d15`, `diagnose_d15`)**
+   - Total Error Score sums adjacent cap-step deviations $\sum \max(0, |c_{i+1} - c_i| - 1)$ across the 16-cap sequence.
+   - Exact confusion-axis crossings count transitions bridging opposite disjoint poles (**Protan** `{1,2} ↔ {12,13}`, **Deutan** `{4,5} ↔ {10,11}`, **Tritan** `{6,7} ↔ {14,15}`) without overlapping neighbor tolerance, paired with CIE $L^*u^*v^*$ Vingrys & King-Smith (1988) moment-of-inertia (`c_index`, `s_index`, `confusion_angle`) gating to flag non-selective/random arrangements as inconclusive.
+3. **Mosaic Confusion Heuristic (`_score_mosaic_plate`, `diagnose_mosaic`)**
    - Control round accuracy $< 50\%$ gates inconclusive submissions.
-   - Red-Green and Blue-Yellow confusion rates normalize error counts by the actual confusion-pair tile pool ($18$ tiles per axis plate) rather than total multi-round tile count ($108$).
+   - Uses Machado (2009) linear-sRGB confusion-axis approximations normalized by confusion-pair tile pool ($18$ tiles per axis plate); remains an unvalidated heuristic with no clinical norms.
 4. **Linear-sRGB Severity Simulation (`sim.js`)**
    - Converts 8-bit sRGB to linear light via precomputed `SRGB_TO_LIN` LUT, interpolates $M(\alpha) = (1 - \alpha)I + \alpha M_{\text{dichromat}}$ using Machado et al. (2009) endpoints, and quantizes back via `LIN_TO_SRGB`.
 
@@ -278,10 +278,10 @@ Open `http://127.0.0.1:5000`.
 ```bash
 pip install pytest bandit pip-audit
 
-# Default suite on SQLite (83 passed, 1 skipped = the PostgreSQL integration test)
+# Default suite on SQLite (86 passed, 2 skipped = PostgreSQL integration + browser E2E)
 pytest -q
 
-# Whole suite on a throwaway PostgreSQL database (84 passed). Never point this at production:
+# Whole suite on a throwaway PostgreSQL database (87 passed). Never point this at production:
 export TEST_DATABASE_URL=postgresql://user:pass@127.0.0.1:5432/cbds_test
 CBDS_TEST_BACKEND=postgres TEST_DIRECT_DATABASE_URL=$TEST_DATABASE_URL pytest -q
 
@@ -304,8 +304,8 @@ python scripts/loadtest.py http://127.0.0.1:8000 50
 ## Limitations & References
 
 - **Hardware Calibration:** Web browsers cannot measure physical display luminance ($\text{cd/m}^2$), D65 white-point accuracy, or OS-level color filters (`Night Shift` / `True Tone`); Display Readiness relies on visual step verification and user self-attestation.
-- **Scoring Validity:** The D-15 error total is a simplified cap-number score, not the colorimetric Vingrys and King-Smith score; no accuracy, sensitivity or specificity figures are claimed (see the methodology card on `/about`).
-- **Screening Scope:** Ishihara (10-plate randomized draw from 15-plate bank), double-anchored 14-movable-cap (16-cap total) D-15, and the custom non-isoluminant Mosaic heuristic provide preliminary screening signals, not formal clinical diagnoses.
+- **Scoring & Asset Validity:** The D-15 uses uncalibrated sRGB swatches (not standardized Munsell 5/4 pigment caps) analyzed with cap-step TES, exact pole crossings, and CIE $L^*u^*v^*$ Vingrys & King-Smith (1988) selectivity moments (`c_index`, `s_index`, `confusion_angle`); Ishihara uses mixed-resolution (`233px–640px`) educational scans without quantitative severity grading; Mosaic is an experimental unvalidated heuristic with no published clinical norms. No diagnostic sensitivity or specificity figures are claimed (see `/about`).
+- **Screening Scope:** Ishihara (10-plate randomized draw from 15-plate bank), double-anchored 14-movable-cap (16-cap total) D-15, and the experimental Mosaic heuristic provide preliminary screening awareness only, not formal clinical diagnoses.
 - **Scientific References:**
   - Ishihara, S. *Tests for Colour-Blindness* (Pseudoisochromatic screening methodology).
   - Farnsworth, D. *The Farnsworth Dichotomous Test for Color Blindness, Panel D-15*.

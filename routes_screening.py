@@ -258,12 +258,12 @@ def register_screening_routes(app, limiter) -> None:
 
         rng.shuffle(rest)
         selected = list(control_plates) + rest
+        session["ishihara_expected_ids"] = [p["id"] for p in selected]
 
         client_plates = [
             {
                 "id": p["id"],
                 "image": p["image"],
-                "description": p["description"],
             }
             for p in selected
         ]
@@ -276,21 +276,26 @@ def register_screening_routes(app, limiter) -> None:
         )
 
     @app.route("/ishihara-submit", methods=["POST"])
-    @limiter.limit("30 per minute; 200 per hour")
+    @limiter.limit("12 per minute; 45 per hour")
     def ishihara_submit():
-        """Score Ishihara answers strictly server-side from ISHIHARA_PLATES."""
+        """Score Ishihara answers strictly server-side against the session-served plate set."""
         raw = request.form.get("answersJson", "")
         try:
             answers_list = json.loads(raw)
         except (json.JSONDecodeError, TypeError):
             return "Invalid Ishihara submission payload.", 400
 
-        if not isinstance(answers_list, list) or not (
-            1 <= len(answers_list) <= len(ISHIHARA_PLATES)
+        expected_ids = session.get("ishihara_expected_ids")
+        if (
+            not isinstance(expected_ids, list)
+            or len(expected_ids) < 10
+            or not isinstance(answers_list, list)
+            or len(answers_list) != len(expected_ids)
         ):
-            return "Invalid Ishihara answers list.", 400
+            return "Invalid or incomplete Ishihara session. Please start the test again.", 400
 
         plate_map = {p["id"]: p for p in ISHIHARA_PLATES}
+        expected_set = set(expected_ids)
         seen_plates = set()
 
         normal_score = protan_score = deutan_score = 0
@@ -304,8 +309,9 @@ def register_screening_routes(app, limiter) -> None:
                 isinstance(plate_id, bool)
                 or not isinstance(plate_id, int)
                 or plate_id in seen_plates
+                or plate_id not in expected_set
             ):
-                return "Invalid or duplicate plate identifier.", 400
+                return "Invalid, duplicate, or unissued plate identifier.", 400
             plate = plate_map.get(plate_id)
             if plate is None:
                 return "Unknown Ishihara plate identifier.", 400
@@ -321,12 +327,16 @@ def register_screening_routes(app, limiter) -> None:
                 {
                     "plateId": plate_id,
                     "type": plate["type"],
-                    "question": plate.get("description", f"Plate {plate_id}"),
+                    "question": f"{plate['type'].title()} plate",
                     "userAnswer": user_answer,
                     "correctAnswer": plate["normal_answer"] or "(nothing)",
                     "result": pts["result"],
                 }
             )
+
+        if seen_plates != expected_set:
+            return "Incomplete Ishihara plate set.", 400
+        session.pop("ishihara_expected_ids", None)
 
         total_questions = len(scored_answers)
         diagnosis = build_ishihara_diagnosis(
@@ -374,12 +384,15 @@ def register_screening_routes(app, limiter) -> None:
     @app.route("/d15", methods=["GET"])
     def d15():
         """Render the double-anchored 14-movable-cap Farnsworth D-15 arrangement test."""
+        session["d15_nonce"] = secrets.token_urlsafe(16)
         return render_template("d15.html")
 
     @app.route("/submit-d15", methods=["POST"])
-    @limiter.limit("30 per minute; 200 per hour")
+    @limiter.limit("12 per minute; 45 per hour")
     def submit_d15():
         """Validate and score a D-15 arrangement strictly server-side."""
+        if not session.pop("d15_nonce", None):
+            return "Invalid or expired D-15 session. Please reload the test.", 400
         raw = request.form.get("disc_order", "")
         try:
             parsed = json.loads(raw)
@@ -445,6 +458,7 @@ def register_screening_routes(app, limiter) -> None:
                 }
             )
         secrets.SystemRandom().shuffle(plates_for_client)
+        session["mosaic_expected_ids"] = [p["id"] for p in MOSAIC_PLATES]
         return render_template(
             "mosaic.html",
             questions_json=json.dumps(plates_for_client),
@@ -452,18 +466,25 @@ def register_screening_routes(app, limiter) -> None:
         )
 
     @app.route("/submit-mosaic", methods=["POST"])
-    @limiter.limit("30 per minute; 200 per hour")
+    @limiter.limit("12 per minute; 45 per hour")
     def submit_mosaic():
+        expected_ids = session.get("mosaic_expected_ids")
         raw = request.form.get("mosaicAnswersJson", "")
         try:
             rounds = json.loads(raw)
         except (json.JSONDecodeError, TypeError):
             return "Invalid Mosaic submission payload.", 400
 
-        if not isinstance(rounds, list) or not (1 <= len(rounds) <= len(MOSAIC_PLATES)):
-            return "Invalid Mosaic submission payload.", 400
+        if (
+            not isinstance(expected_ids, list)
+            or len(expected_ids) != len(MOSAIC_PLATES)
+            or not isinstance(rounds, list)
+            or len(rounds) != len(expected_ids)
+        ):
+            return "Invalid or incomplete Mosaic session. Please reload the test.", 400
 
         plate_lookup = {p["id"]: p for p in MOSAIC_PLATES}
+        expected_set = set(expected_ids)
         seen_plate_ids = set()
 
         details = []
@@ -473,8 +494,10 @@ def register_screening_routes(app, limiter) -> None:
         total_tiles = 0
         total_assigned_all = 0
         rg_correct = 0
+        rg_assigned = 0
         rg_total = 0
         by_correct = 0
+        by_assigned = 0
         by_total = 0
         control_correct = 0
         control_tiles = 0
@@ -483,7 +506,12 @@ def register_screening_routes(app, limiter) -> None:
             if not isinstance(rnd, dict):
                 return "Invalid Mosaic round data.", 400
             pid = rnd.get("id")
-            if isinstance(pid, bool) or not isinstance(pid, int) or pid in seen_plate_ids:
+            if (
+                isinstance(pid, bool)
+                or not isinstance(pid, int)
+                or pid in seen_plate_ids
+                or pid not in expected_set
+            ):
                 return "Invalid Mosaic plate identifier.", 400
             plate = plate_lookup.get(pid)
             if plate is None:
@@ -522,9 +550,11 @@ def register_screening_routes(app, limiter) -> None:
 
             if ptype == "rg":
                 rg_correct += sc["correct"]
+                rg_assigned += sc["total_assigned"]
                 rg_total += round_tiles
             elif ptype == "by":
                 by_correct += sc["correct"]
+                by_assigned += sc["total_assigned"]
                 by_total += round_tiles
             elif ptype == "control":
                 control_correct += sc["correct"]
@@ -552,9 +582,12 @@ def register_screening_routes(app, limiter) -> None:
                 }
             )
 
+        if seen_plate_ids != expected_set:
+            return "Incomplete Mosaic round set.", 400
         if total_assigned_all == 0:
             # Nothing was grouped in any round: reject so no result or global stat is created.
             return "Mosaic submission contains no assigned tiles.", 400
+        session.pop("mosaic_expected_ids", None)
 
         ctrl_acc = (control_correct / control_tiles) if control_tiles else 1.0
 
@@ -568,8 +601,10 @@ def register_screening_routes(app, limiter) -> None:
             "correct": total_correct,
             "total": total_tiles,
             "rg_correct": rg_correct,
+            "rg_assigned": rg_assigned,
             "rg_total": rg_total,
             "by_correct": by_correct,
+            "by_assigned": by_assigned,
             "by_total": by_total,
         }
 

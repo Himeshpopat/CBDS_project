@@ -131,11 +131,16 @@ def test_d15_deutan_like_arrangement_dominant_axis():
 def test_d15_random_orders_are_scored_and_mostly_not_normal():
     rng = random.Random(42)
     errors = []
-    for _ in range(200):
+    inconclusive = 0
+    for _ in range(500):
         mid = list(range(1, 15)); rng.shuffle(mid)
         s = sc.score_d15([0] + mid + [15])
         assert s["total_error_score"] >= 0
-        assert sc.diagnose_d15(s)
+        diag = sc.diagnose_d15(s)
+        assert diag
+        if "Inconclusive" in diag:
+            inconclusive += 1
         errors.append(s["total_error_score"])
     assert sum(1 for e in errors if e == 0) <= 1  # chance of a perfect random order is 1/14!
     assert sum(errors) / len(errors) > 10
+    assert inconclusive >= 495  # >= 99% of random shuffles must be gated Inconclusive via VKS selectivity

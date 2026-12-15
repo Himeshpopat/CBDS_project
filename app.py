@@ -5,6 +5,7 @@ import gzip as _gzip
 import http.client  # noqa: F401 - re-exported for backward compatibility
 import os
 import smtplib  # noqa: F401 - re-exported for backward compatibility
+import threading
 
 from flask import Flask, jsonify, render_template, request, session, url_for
 from flask_limiter import Limiter
@@ -165,6 +166,7 @@ def _verify_active_session():
         session.clear()
 
 
+_STATIC_CACHE_LOCK = threading.Lock()
 _STATIC_MTIME_CACHE: dict[str, int] = {}
 _STATIC_GZIP_CACHE: dict[tuple[str, int, int], bytes] = {}
 _COMPRESSIBLE_STATIC_TYPES = frozenset(
@@ -180,12 +182,14 @@ def _inject_static_version():
         if endpoint == "static":
             filename = values.get("filename")
             if filename:
-                cached = None if app.debug else _STATIC_MTIME_CACHE.get(filename)
+                with _STATIC_CACHE_LOCK:
+                    cached = None if app.debug else _STATIC_MTIME_CACHE.get(filename)
                 if cached is None:
                     file_path = os.path.join(app.static_folder or "static", filename)
                     if os.path.exists(file_path):
                         cached = int(os.path.getmtime(file_path))
-                        _STATIC_MTIME_CACHE[filename] = cached
+                        with _STATIC_CACHE_LOCK:
+                            _STATIC_MTIME_CACHE[filename] = cached
                 if cached is not None:
                     values["v"] = cached
         return url_for(endpoint, **values)
@@ -267,14 +271,17 @@ def _set_security_headers(response):
                 is_static = request.path.startswith("/static/") and not app.debug
                 if is_static:
                     rel_name = request.path[len("/static/") :]
-                    gz_key = (rel_name, _STATIC_MTIME_CACHE.get(rel_name, 0), len(raw_body))
-                    gz_body = _STATIC_GZIP_CACHE.get(gz_key)
+                    with _STATIC_CACHE_LOCK:
+                        gz_key = (rel_name, _STATIC_MTIME_CACHE.get(rel_name, 0), len(raw_body))
+                        gz_body = _STATIC_GZIP_CACHE.get(gz_key)
                 if gz_body is None:
                     compressed = _gzip.compress(raw_body, compresslevel=4)
                     if len(compressed) < len(raw_body):
                         gz_body = compressed
-                        if is_static and len(_STATIC_GZIP_CACHE) < 64:
-                            _STATIC_GZIP_CACHE[gz_key] = gz_body
+                        if is_static:
+                            with _STATIC_CACHE_LOCK:
+                                if len(_STATIC_GZIP_CACHE) < 64:
+                                    _STATIC_GZIP_CACHE[gz_key] = gz_body
                 if gz_body is not None:
                     response.set_data(gz_body)
                     response.headers["Content-Encoding"] = "gzip"

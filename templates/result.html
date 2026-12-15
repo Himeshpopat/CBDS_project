@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}Test Result - Color Vision Deficiency Detector{% endblock %}
-{% block meta_description %}View your color vision screening diagnosis, detailed plate or sequence breakdown, and download a clinical PDF report.{% endblock %}
+{% block meta_description %}View your preliminary color vision screening finding, detailed plate or sequence breakdown, and download a PDF screening report.{% endblock %}
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pages/result.css') }}">
@@ -187,11 +187,11 @@
         <div class="result-meta su-53">
             <strong>Screening Limitations:</strong>
             {% if report.kind == 'ishihara' %}
-            This test uses a 10-plate randomized web draw on an uncalibrated consumer sRGB display. Results reflect preliminary red-green screening only and do not constitute a clinical diagnosis.
+            This test uses a 10-plate randomized pass/refer web draw from mixed-resolution (233px–640px) educational reproductions on an uncalibrated display without severity grading. Results reflect preliminary red-green screening only and do not constitute a clinical diagnosis.
             {% elif report.kind == 'd15' %}
-            This test uses a double-anchored 14-movable-cap (16-cap total) web adaptation of the Farnsworth D-15 arrangement on an uncalibrated display. Results indicate preliminary hue-axis screening only and do not constitute a clinical diagnosis.
+            This test uses a double-anchored 14-movable-cap (16-cap total) uncalibrated sRGB web adaptation (not standardized Munsell 5/4 caps), analyzed with step error and CIE L*u*v* Vingrys &amp; King-Smith (1988) scatter/selectivity moments. Results indicate preliminary hue-axis screening only.
             {% elif report.kind == 'mosaic' %}
-            This test uses a custom non-isoluminant sRGB hue-grouping heuristic. Results are for preliminary awareness only and do not constitute a clinical diagnosis.
+            This test is an experimental, unvalidated sRGB cone-confusion heuristic with no published clinical norms. Results are for preliminary awareness only and do not constitute a clinical diagnosis.
             {% else %}
             Consumer displays are not hardware-calibrated; screening findings are for preliminary awareness only and do not replace an in-person ophthalmological exam.
             {% endif %}

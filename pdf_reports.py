@@ -1,4 +1,4 @@
-"""In-memory ReportLab clinical screening PDF report generator."""
+"""In-memory ReportLab color vision screening PDF report generator."""
 
 import io
 
@@ -27,7 +27,7 @@ def _escape_pdf_text(value: object) -> str:
 
 
 def build_pdf_buffer(report: dict, user_info: dict | None = None) -> io.BytesIO:
-    """Render a hospital-grade clinical screening PDF report into an in-memory BytesIO buffer."""
+    """Render a structured color vision screening PDF report into an in-memory BytesIO buffer."""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import letter
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -73,7 +73,7 @@ def build_pdf_buffer(report: dict, user_info: dict | None = None) -> io.BytesIO:
         canvas.drawString(
             0.75 * inch,
             0.38 * inch,
-            "Color Vision Deficiency Detector  |  Clinical Screening Summary",
+            "Color Vision Deficiency Detector  |  Color Vision Screening Summary",
         )
         canvas.drawRightString(
             w - 0.75 * inch,
@@ -156,7 +156,7 @@ def build_pdf_buffer(report: dict, user_info: dict | None = None) -> io.BytesIO:
             [
                 [
                     Paragraph("COLOR VISION DEFICIENCY DETECTOR", banner_title),
-                    Paragraph(f"Clinical Screening Report — {safe_test_name}", banner_sub),
+                    Paragraph(f"Preliminary Screening Report — {safe_test_name}", banner_sub),
                 ],
                 Paragraph(f"<b>Screened On</b><br/>{timestamp}", banner_meta),
             ]
@@ -530,12 +530,14 @@ def build_pdf_buffer(report: dict, user_info: dict | None = None) -> io.BytesIO:
                 Paragraph(
                     "<b>Screening Limitations &amp; Disclaimer:</b> This automated screening report is "
                     "generated for preliminary awareness and educational review only. Consumer sRGB "
-                    "displays are uncalibrated, Ishihara uses a 10-plate draw, D-15 uses a "
-                    "double-anchored 14-movable-cap adaptation, and Mosaic uses a non-isoluminant "
-                    "hue-grouping heuristic. Screen brightness, ambient lighting, and display "
-                    "calibration can influence results. This report is not a medical diagnosis; for "
-                    "formal clinical evaluation or occupational certification, please consult a "
-                    "licensed optometrist or ophthalmologist.",
+                    "displays are uncalibrated; Ishihara uses a 10-plate pass/refer draw of "
+                    "mixed-resolution educational reproductions without severity grading, D-15 uses "
+                    "an uncalibrated double-anchored 14-movable-cap adaptation (not Munsell 5/4 caps) "
+                    "analyzed with step error and Vingrys &amp; King-Smith (1988) selectivity moments, "
+                    "and Mosaic is an experimental unvalidated heuristic with no published clinical norms. "
+                    "Screen brightness, ambient lighting, and display calibration influence results. "
+                    "This report is not a medical diagnosis; for formal clinical evaluation or occupational "
+                    "certification, consult a licensed optometrist or ophthalmologist.",
                     advisory_style,
                 )
             ]

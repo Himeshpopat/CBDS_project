@@ -159,6 +159,18 @@ def _register_and_login(client, username, email, password="StrongPassword123!"):
     assert resp.status_code == 302
 
 
+def _extract_served_plates(html_bytes: bytes) -> list[dict]:
+    m = re.search(
+        rb'<script[^>]*id="plate-data"[^>]*>(.*?)</script>',
+        html_bytes,
+        re.S,
+    )
+    assert m, "plate-data JSON script tag not found in /test response"
+    served = json.loads(m.group(1).decode("utf-8"))
+    by_id = {p["id"]: p for p in app_module.ISHIHARA_PLATES}
+    return [by_id[item["id"]] for item in served]
+
+
 # ---------------------------------------------------------------------------
 # Security attack tests (Phase 3)
 # ---------------------------------------------------------------------------
@@ -195,7 +207,7 @@ def test_idor_user_a_cannot_access_user_b_report_or_pdf(client):
     _register_and_login(client, "alice", "alice@example.com")
     test_page = client.get("/test")
     csrf = _extract_csrf(test_page.data)
-    answers = [{"plateId": p["id"], "userAnswer": p["normal_answer"]} for p in app_module.ISHIHARA_PLATES[:10]]
+    answers = [{"plateId": p["id"], "userAnswer": p["normal_answer"]} for p in _extract_served_plates(test_page.data)]
     res = client.post(
         "/ishihara-submit",
         data={"csrf_token": csrf, "answersJson": json.dumps(answers)},
@@ -419,8 +431,9 @@ def test_malformed_json_returns_clean_400(client):
 
 def test_server_side_scoring_ignores_client_tampering(client):
     # 1. Ishihara ignores client normalScore=10 when submitted answers are wrong
-    csrf = _extract_csrf(client.get("/test").data)
-    wrong_answers = [{"plateId": p["id"], "userAnswer": "999"} for p in app_module.ISHIHARA_PLATES[:10]]
+    test_page = client.get("/test")
+    csrf = _extract_csrf(test_page.data)
+    wrong_answers = [{"plateId": p["id"], "userAnswer": "999"} for p in _extract_served_plates(test_page.data)]
     res = client.post(
         "/ishihara-submit",
         data={
@@ -481,8 +494,9 @@ def test_full_functional_walkthrough(client):
     _register_and_login(client, "patient1", "patient1@example.com", "MySecurePass10!")
 
     # 3. Ishihara test -> Result -> Report view -> PDF download
-    t_csrf = _extract_csrf(client.get("/test").data)
-    answers = [{"plateId": p["id"], "userAnswer": p["normal_answer"]} for p in app_module.ISHIHARA_PLATES[:10]]
+    test_page = client.get("/test")
+    t_csrf = _extract_csrf(test_page.data)
+    answers = [{"plateId": p["id"], "userAnswer": p["normal_answer"]} for p in _extract_served_plates(test_page.data)]
     assert client.post(
         "/ishihara-submit",
         data={"csrf_token": t_csrf, "answersJson": json.dumps(answers)},
@@ -921,7 +935,8 @@ def test_unified_profile_synthesis_edge_cases():
     )
     assert "Expected Clinical Split" in prof_split["agreement_level"]
     assert prof_split["simulator_preset"]["axis"] == "protanopia"
-    assert prof_split["simulator_preset"]["severity"] == 45
+    assert prof_split["simulator_preset"]["severity"] == 100
+    assert "Illustrative" in prof_split["simulator_preset"]["label"]
     assert prof_split["simulator_preset"]["is_estimated"] is True
 
     # 3. Conflicting axes: Protan + Tritan
@@ -970,9 +985,10 @@ def test_unified_report_pdf_and_personalized_simulator(client):
     _register_and_login(client, "unified_u", "unified@example.com", "MySecurePass10!")
 
     # Submit Ishihara (with Protan answers) & D-15 (Protan crossing)
-    t_csrf = _extract_csrf(client.get("/test").data)
+    test_page = client.get("/test")
+    t_csrf = _extract_csrf(test_page.data)
     answers = []
-    for p in app_module.ISHIHARA_PLATES[:10]:
+    for p in _extract_served_plates(test_page.data):
         ans = p.get("protan_answer") or "0"
         answers.append({"plateId": p["id"], "userAnswer": ans})
     client.post(
@@ -1005,10 +1021,12 @@ def test_medical_scoring_plate4_control_and_mosaic_thresholds(client):
     assert app_module._score_plate(plate4, "0")["result"] == "colorblind"
 
     # 2. Control Plate #1 missed -> Inconclusive Ishihara result
-    t_csrf = _extract_csrf(client.get("/test").data)
-    missed_ctrl = [{"plateId": 1, "userAnswer": "0"}] + [
-        {"plateId": p["id"], "userAnswer": p["normal_answer"]}
-        for p in app_module.ISHIHARA_PLATES[1:10]
+    test_page = client.get("/test")
+    t_csrf = _extract_csrf(test_page.data)
+    served = _extract_served_plates(test_page.data)
+    missed_ctrl = [
+        {"plateId": p["id"], "userAnswer": "0" if p["id"] == 1 else p["normal_answer"]}
+        for p in served
     ]
     res_inc = client.post(
         "/ishihara-submit",
@@ -1205,13 +1223,14 @@ def test_neon_postgres_end_to_end_when_configured():
         _register_and_login(c, "neonuser", "neonuser@example.com", "NeonStrongPass10!")
 
         # 2. Submit Ishihara, D-15, and Mosaic
-        t_csrf = _extract_csrf(c.get("/test").data)
+        t_page = c.get("/test")
+        t_csrf = _extract_csrf(t_page.data)
         ish_res = c.post(
             "/ishihara-submit",
             data={
                 "csrf_token": t_csrf,
                 "answersJson": json.dumps(
-                    [{"plateId": p["id"], "userAnswer": p["normal_answer"] or "0"} for p in app_module.ISHIHARA_PLATES[:10]]
+                    [{"plateId": p["id"], "userAnswer": p["normal_answer"] or "0"} for p in _extract_served_plates(t_page.data)]
                 ),
             },
             follow_redirects=False,
@@ -1625,3 +1644,212 @@ def test_d15_swatch_classes_cover_every_cap_colour():
     for cap in app_module.D15_CAPS:
         assert f".sw-{cap['hex'].lstrip('#').lower()} " in css
     assert ".c-err " in css and ".c-inherit " in css
+
+
+def test_audit_remediation_eight_findings(client):
+    # 1 & 2. Single-plate rejection, session binding, and zero answer-key leak in /test
+    test_page = client.get("/test")
+    assert test_page.status_code == 200
+    csrf = _extract_csrf(test_page.data)
+    raw_json_match = re.search(
+        rb'<script[^>]*id="plate-data"[^>]*>(.*?)</script>',
+        test_page.data,
+        re.S,
+    )
+    assert raw_json_match
+    client_plates = json.loads(raw_json_match.group(1).decode("utf-8"))
+    assert len(client_plates) == 10
+    for item in client_plates:
+        assert set(item.keys()) == {"id", "image"}
+    for pl in app_module.ISHIHARA_PLATES:
+        assert "description" not in pl
+
+    app_module._invalidate_global_stats_cache()
+    before_total = app_module._get_global_stats()["total"]
+
+    # Single-plate POST rejected with 400 and does not pollute DB or global stats
+    one_plate = client.post(
+        "/ishihara-submit",
+        data={"csrf_token": csrf, "answersJson": json.dumps([{"plateId": 1, "userAnswer": "12"}])},
+    )
+    assert one_plate.status_code == 400
+    assert "Inconclusive" in app_module.build_ishihara_diagnosis(1, 0, 0, 1, [{"type": "control", "result": "normal"}])
+    app_module._invalidate_global_stats_cache()
+    assert app_module._get_global_stats()["total"] == before_total
+
+    # 3 & 4. D-15 greedy dichromat classification and disjoint crossings (no Protan->Tritan bleed)
+    protan_order = [0, 13, 14, 1, 12, 2, 11, 3, 10, 4, 9, 5, 8, 7, 6, 15]
+    deutan_order = [0, 14, 1, 13, 2, 12, 3, 11, 4, 10, 5, 9, 6, 8, 7, 15]
+    tritan_order = [0, 1, 2, 3, 4, 5, 6, 14, 13, 7, 8, 12, 11, 9, 10, 15]
+    assert app_module.score_d15(protan_order)["confusion_axis"] == "Protan"
+    assert app_module.score_d15(deutan_order)["confusion_axis"] == "Deutan"
+    assert app_module.score_d15(tritan_order)["confusion_axis"] == "Tritan"
+    assert app_module._count_crossings([2, 14])["Protan"] == 0  # no +/-1 overlap
+
+    # Random D-15 submission flagged Inconclusive and excluded from global stats distribution
+    import random as _rnd
+
+    mid = list(range(1, 15))
+    _rnd.Random(7).shuffle(mid)
+    d_csrf = _extract_csrf(client.get("/d15").data)
+    d_res = client.post(
+        "/submit-d15",
+        data={"csrf_token": d_csrf, "disc_order": json.dumps([0] + mid + [15])},
+        follow_redirects=True,
+    )
+    assert d_res.status_code == 200
+    assert b"Inconclusive" in d_res.data
+    app_module._invalidate_global_stats_cache()
+    g_stats = app_module._get_global_stats()
+    assert g_stats["total"] == before_total
+    assert g_stats["inconclusive_count"] >= 1
+    assert all("Inconclusive" not in lbl for lbl in g_stats["labels"])
+
+    # 5. Mosaic RG/BY Machado simulation causes real dichromat confusion while Normal passes 36/36
+    def _lin_to_luv(r, g, b):
+        x = 0.4124564 * r + 0.3575761 * g + 0.1804375 * b
+        y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b
+        z = 0.0193339 * r + 0.1191920 * g + 0.9503041 * b
+        den = x + 15.0 * y + 3.0 * z
+        up, vp = (4.0 * x / den, 9.0 * y / den) if den > 1e-12 else (0.0, 0.0)
+        dn = 0.95047 + 15.0 + 3.0 * 1.08883
+        un, vn = 4.0 * 0.95047 / dn, 9.0 / dn
+        l_star = 116.0 * (y ** (1.0 / 3.0)) - 16.0 if y > (6.0 / 29.0) ** 3 else ((29.0 / 3.0) ** 3) * y
+        return l_star, 13.0 * l_star * (up - un), 13.0 * l_star * (vp - vn)
+
+    def _hex_to_lin(hx):
+        hx = hx.lstrip("#")
+        return [
+            (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+            for c in (int(hx[i : i + 2], 16) / 255.0 for i in (0, 2, 4))
+        ]
+
+    matrices = {
+        "normal": (1, 0, 0, 0, 1, 0, 0, 0, 1),
+        "protan": (0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998),
+        "deutan": (0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.011820, 0.042940, 0.968881),
+        "tritan": (1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.303900),
+    }
+
+    def _sim_mosaic_plate(plate, m):
+        cents = []
+        for gi in range(4):
+            pts = []
+            for t in plate["tiles"]:
+                if t["true_group"] == gi:
+                    lr, lg, lb = _hex_to_lin(t["color"])
+                    pts.append(
+                        _lin_to_luv(
+                            max(0.0, min(1.0, m[0] * lr + m[1] * lg + m[2] * lb)),
+                            max(0.0, min(1.0, m[3] * lr + m[4] * lg + m[5] * lb)),
+                            max(0.0, min(1.0, m[6] * lr + m[7] * lg + m[8] * lb)),
+                        )
+                    )
+            cents.append([sum(p[k] for p in pts) / len(pts) for k in range(3)])
+        recs = []
+        for t in plate["tiles"]:
+            lr, lg, lb = _hex_to_lin(t["color"])
+            luv = _lin_to_luv(
+                max(0.0, min(1.0, m[0] * lr + m[1] * lg + m[2] * lb)),
+                max(0.0, min(1.0, m[3] * lr + m[4] * lg + m[5] * lb)),
+                max(0.0, min(1.0, m[6] * lr + m[7] * lg + m[8] * lb)),
+            )
+            pred = min(range(4), key=lambda k: sum((luv[c] - cents[k][c]) ** 2 for c in range(3)))
+            recs.append({"color": t["color"], "assigned_group": pred})
+        return app_module._score_mosaic_plate(plate, recs)
+
+    rg_plate = next(p for p in app_module.MOSAIC_PLATES if p["type"] == "rg")
+    by_plate = next(p for p in app_module.MOSAIC_PLATES if p["type"] == "by")
+    assert _sim_mosaic_plate(rg_plate, matrices["normal"])["correct"] == 36
+    assert _sim_mosaic_plate(by_plate, matrices["normal"])["correct"] == 36
+    assert _sim_mosaic_plate(rg_plate, matrices["protan"])["rg_errors"] >= 6
+    assert _sim_mosaic_plate(rg_plate, matrices["deutan"])["rg_errors"] >= 6
+    assert _sim_mosaic_plate(by_plate, matrices["tritan"])["tritan_errors"] >= 4
+
+    # 6 & 7. No invented Ishihara mild/moderate/strong severity or simulator fake percentages
+    ish_diag = app_module.build_ishihara_diagnosis(4, 2, 0, 10, [{"type": "control", "result": "normal"}])
+    assert all(word not in ish_diag for word in ("Mild", "Moderate", "Strong"))
+    prof = app_module.build_unified_profile(
+        [{"id": 1, "test_type": "ishihara", "score": 4, "total_questions": 10, "diagnosis": ish_diag, "timestamp": "2026-12-15 10:00:00", "report_data": "{}"}]
+    )
+    assert all(pct not in prof["simulator_preset"]["label"] for pct in ("35%", "45%", "65%", "70%"))
+    assert "Illustrative" in prof["simulator_preset"]["label"]
+
+
+def test_mosaic_control_only_and_replay_bypass_prevented(client):
+    # 1. Posting Mosaic without visiting /mosaic first is rejected (missing session set)
+    login_csrf = _extract_csrf(client.get("/login").data)
+    no_visit = client.post(
+        "/submit-mosaic",
+        data={
+            "csrf_token": login_csrf,
+            "mosaicAnswersJson": json.dumps(_mosaic_rounds(lambda p, i, t: t["true_group"])),
+        },
+    )
+    assert no_visit.status_code == 400
+
+    # 2. Control-plate-only payload (1 round instead of 3) is rejected with 400
+    m_csrf = _extract_csrf(client.get("/mosaic").data)
+    ctrl_only = [
+        {
+            "id": app_module.MOSAIC_PLATES[0]["id"],
+            "tiles": [{"color": t["color"], "assigned_group": t["true_group"]} for t in app_module.MOSAIC_PLATES[0]["tiles"]],
+        }
+    ]
+    assert client.post(
+        "/submit-mosaic",
+        data={"csrf_token": m_csrf, "mosaicAnswersJson": json.dumps(ctrl_only)},
+    ).status_code == 400
+
+    # 3. Full control (36/36) + 0 assigned tiles on RG & BY must NEVER return "Normal Color Vision"
+    app_module._invalidate_global_stats_cache()
+    before_valid = app_module._get_global_stats()["total"]
+    m_csrf2 = _extract_csrf(client.get("/mosaic").data)
+    bypass_payload = _mosaic_rounds(
+        lambda p, i, t: t["true_group"] if p["type"] == "control" else -1
+    )
+    res = client.post(
+        "/submit-mosaic",
+        data={"csrf_token": m_csrf2, "mosaicAnswersJson": json.dumps(bypass_payload)},
+        follow_redirects=True,
+    )
+    assert res.status_code == 200
+    assert b"Test Inconclusive" in res.data
+    assert b"Normal Color Vision" not in res.data
+    app_module._invalidate_global_stats_cache()
+    assert app_module._get_global_stats()["total"] == before_valid
+
+    # 4. Replaying the same Mosaic session nonce a second time returns 400
+    replay = client.post(
+        "/submit-mosaic",
+        data={"csrf_token": m_csrf2, "mosaicAnswersJson": json.dumps(_mosaic_rounds(lambda p, i, t: t["true_group"]))},
+    )
+    assert replay.status_code == 400
+
+
+def test_d15_session_nonce_replay_and_home_validation_claims(client):
+    home = client.get("/")
+    assert home.status_code == 200
+    assert b"Validated Tests" not in home.data
+    assert b"3 Color Vision Screenings" in home.data
+
+    # Posting D-15 without visiting /d15 fails 400
+    login_csrf = _extract_csrf(client.get("/login").data)
+    assert client.post(
+        "/submit-d15",
+        data={"csrf_token": login_csrf, "disc_order": json.dumps(list(range(16)))},
+    ).status_code == 400
+
+    # First submission after GET /d15 succeeds; replay without reloading /d15 fails 400
+    d_csrf = _extract_csrf(client.get("/d15").data)
+    ok_res = client.post(
+        "/submit-d15",
+        data={"csrf_token": d_csrf, "disc_order": json.dumps(list(range(16)))},
+        follow_redirects=False,
+    )
+    assert ok_res.status_code == 302
+    replay_res = client.post(
+        "/submit-d15",
+        data={"csrf_token": d_csrf, "disc_order": json.dumps(list(range(16)))},
+    )
+    assert replay_res.status_code == 400
