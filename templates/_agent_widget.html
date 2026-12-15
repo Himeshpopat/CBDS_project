@@ -1,0 +1,26 @@
+<link rel="stylesheet" href="{{ url_for('static', filename='css/agent.css') }}">
+<aside id="cv-agent" aria-label="Color vision assistant" data-csrf="{{ csrf_token() }}" data-binding="{{ session.get('agent_session', '') }}" data-screening="{{ 'true' if agent_screening_page else 'false' }}">
+  <button id="cv-agent-launch" type="button" aria-label="Open color vision assistant" aria-expanded="false" aria-controls="cv-agent-panel" {% if agent_screening_page %}disabled title="Assistant paused during screening"{% endif %}>
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-8 8H5l-3 2v-10a9 9 0 0 1 18 0Z"/><path d="M7 11h10M7 15h6"/></svg>
+  </button>
+  <section id="cv-agent-panel" role="dialog" aria-labelledby="cv-agent-title" hidden>
+    <header class="cv-agent-header"><div><strong id="cv-agent-title">Color vision assistant</strong><small>Evidence-based education</small></div><button id="cv-agent-close" type="button" aria-label="Close assistant">&#215;</button></header>
+    <div class="cv-agent-body">
+      <details id="cv-agent-privacy" open><summary>Privacy &amp; permissions</summary>
+        <p>Your messages and recent conversation context are sent to Google's configured AI service. Do not enter names, contact details, credentials or medical records. Saved screening findings stay on this server. AI selects reviewed explanations; it does not diagnose.</p>
+        <p>Chat is held in server memory for up to 30 minutes of inactivity (cleanup within a further minute). Clear chat deletes that state; provider retention follows your deployment's Google agreement. Reloading clears this visible conversation.</p>
+        <label><input id="cv-agent-adult" type="checkbox"> I am 18 or older.</label>
+        <label><input id="cv-agent-consent" type="checkbox"> I agree to this processing of my messages.</label>
+        <label><input id="cv-agent-personal" type="checkbox"> Allow local access to my saved screening summaries.</label>
+      </details>
+      <div id="cv-agent-log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation"></div>
+      <div class="cv-agent-suggestions" aria-label="Suggested questions"><button type="button" data-question="Explain my latest screening results">My results</button><button type="button" data-question="How can I make charts accessible without color?">Accessible charts</button><button type="button" data-question="What are the limitations of online screening?">Screening limits</button></div>
+      <p id="cv-agent-status" role="status"></p>
+      <button id="cv-agent-end" type="button" hidden>End unfinished screening to chat</button>
+      <p id="cv-agent-end-note" hidden>This discards the active screening session. Reload that screening to start again.</p>
+    </div>
+    <form id="cv-agent-form"><label for="cv-agent-input" class="sr-only">Your question</label><textarea id="cv-agent-input" maxlength="1000" rows="2" placeholder="Ask about color vision…" required></textarea><button id="cv-agent-send" type="submit">Send</button></form>
+    <div class="cv-agent-controls"><button id="cv-agent-clear" type="button">Clear chat &amp; permissions</button><span>Screening guidance, not diagnosis</span></div>
+  </section>
+</aside>
+<script src="{{ url_for('static', filename='js/agent.js') }}" defer></script>

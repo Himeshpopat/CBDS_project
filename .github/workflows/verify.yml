@@ -1,0 +1,35 @@
+name: CBDS verification
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: npm install --no-save --package-lock=false axe-core@4.14.1
+      - run: python scripts/agent_kb.py
+      - run: node --check static/js/agent.js
+      - run: python scripts/verify_agent.py all
+      - run: bandit -r agent -q
+      - run: pip-audit -r requirements.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification-evidence
+          path: .agent-artifacts/
+          include-hidden-files: true
+          retention-days: 7

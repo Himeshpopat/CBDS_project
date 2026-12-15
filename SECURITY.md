@@ -80,3 +80,20 @@ This document summarizes the security controls implemented for the Color Vision 
    - (Optional) `CBDS_DB_PATH` = `/var/data/test_results.db` (if using a Render Persistent Disk)
 4. **Push to GitHub:**
    - `origin` is attached to `https://github.com/Himeshpopat/CBDS_project.git`. Push from a network/SSH environment without TLS proxy interception (`git push -u origin main`). Verify `test_results.db` and `.env` are not included before pushing.
+# Optional assistant security boundary
+
+The assistant is disabled by default and separately gated on provider/deployment
+eligibility. It inherits session validation, CSRF, CSP and rate limiting. Its model
+can select only four schema-validated functions; it has no SQL, filesystem, shell,
+network-fetch or administrative tool. Personal summaries use owned read-only DB
+queries and remain local. The model returns evidence handles, never rendered
+medical prose or arbitrary citations. Source integrity, output selection, budgets,
+conversation ownership, cancellation, expiry and XSS controls are covered by
+`tests/test_agent.py` and browser tests. See [agent operations](docs/AGENT.md) for
+limits and [verification](docs/AGENT-VERIFICATION.md) for actual evidence.
+
+Residual risks include imperfect redaction of user-entered text, provider-side
+retention, model selecting irrelevant but reviewed material, single-process memory
+budgets resetting on restart, and unverified live/Neon integration. No claim of
+HIPAA compliance or clinical validation is implied. Keep the feature disabled
+until the listed release gates are satisfied.

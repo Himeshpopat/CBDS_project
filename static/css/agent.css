@@ -1,0 +1,31 @@
+#cv-agent { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 900; font: 14px/1.5 'Segoe UI', sans-serif; text-align: left; color: #f1f5f9; }
+#cv-agent *, #cv-agent *::before, #cv-agent *::after { box-sizing: border-box; }
+#cv-agent [hidden] { display: none !important; }
+#cv-agent button { font: inherit; cursor: pointer; color: #f1f5f9; background: #254654; border: 1px solid #718a96; border-radius: 8px; padding: 7px 11px; margin: 0; min-height: 36px; box-shadow: none; transform: none; }
+#cv-agent button:hover { background: #345a6a; }
+#cv-agent button:disabled { cursor: not-allowed; opacity: .65; }
+#cv-agent #cv-agent-launch { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: #173946; border-color: #7dd3fc; box-shadow: 0 6px 24px #0006; }
+#cv-agent #cv-agent-panel { position: absolute; bottom: 64px; right: 0; width: min(380px, calc(100vw - 32px)); max-height: min(680px, calc(100dvh - 100px)); display: flex; flex-direction: column; border: 1px solid #648392; border-radius: 16px; background: #142d3a; box-shadow: 0 16px 48px #0008; overflow: hidden; }
+#cv-agent .cv-agent-header { display: flex; align-items: center; justify-content: space-between; padding: 13px 16px; border-bottom: 1px solid #48616f; }
+#cv-agent small { display: block; color: #c1d8e3; font-size: 12px; }
+#cv-agent .cv-agent-body { overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px; min-height: 80px; }
+#cv-agent p { font: inherit; margin: 8px 0; color: inherit; white-space: pre-line; overflow-wrap: anywhere; }
+#cv-agent details { font-size: 12px; color: #d3e5ed; }
+#cv-agent summary { cursor: pointer; font-weight: 600; }
+#cv-agent label { display: block; margin: 9px 0; }
+#cv-agent input[type=checkbox] { width: 16px; height: 16px; margin: 0 6px 0 0; vertical-align: middle; accent-color: #7dd3fc; }
+#cv-agent .cv-agent-turn { padding: 10px; margin-top: 12px; border-radius: 10px; background: #203f4e; }
+#cv-agent .cv-agent-mode { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; font-size: 11px; background: #14532d; color: #dcfce7; border: 1px solid #4ade80; }
+#cv-agent .cv-agent-mode.is-fallback { background: #422006; color: #fef3c7; border-color: #fbbf24; }
+#cv-agent .cv-agent-user { background: #304759; }
+#cv-agent .cv-agent-card { border-top: 1px solid #62808d; padding-top: 10px; margin-top: 10px; }
+#cv-agent a { display: inline-block; color: #9addff; text-decoration: underline; margin: 3px 10px 3px 0; }
+#cv-agent .cv-agent-suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+#cv-agent .cv-agent-suggestions button { font-size: 12px; }
+#cv-agent #cv-agent-form { display: flex; align-items: flex-end; gap: 8px; padding: 12px; border-top: 1px solid #48616f; margin: 0; }
+#cv-agent textarea { flex: 1; width: 0; min-height: 48px; max-height: 110px; resize: vertical; border: 1px solid #718a96; border-radius: 8px; color: white; background: #0e2430; font: inherit; font-size: 16px; padding: 9px; margin: 0; }
+#cv-agent textarea::placeholder { color: #bbcfda; }
+#cv-agent .cv-agent-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 0 12px 12px; font-size: 11px; color: #c1d8e3; }
+#cv-agent .cv-agent-controls button { font-size: 11px; }
+#cv-agent :focus-visible { outline: 3px solid #ffc83c; outline-offset: 2px; }
+@media (max-width: 480px) { #cv-agent { right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); } #cv-agent #cv-agent-panel { width: calc(100vw - 24px); max-height: calc(100dvh - 96px); } }

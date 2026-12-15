@@ -25,6 +25,7 @@ env/
 htmlcov/
 playwright-report/
 test-results/
+.agent-artifacts/
 node_modules/
 
 # Runtime logs, backups & OS files

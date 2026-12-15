@@ -80,6 +80,7 @@
 
     <script src="{{ url_for('static', filename='js/script.js') }}" defer></script>
     {% block scripts %}{% endblock %}
+    {% if agent_enabled %}{% include "_agent_widget.html" %}{% endif %}
 </body>
 
 </html>

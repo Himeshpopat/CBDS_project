@@ -363,6 +363,10 @@ def healthz():
         with get_db() as conn:
             conn.execute("SELECT 1").fetchone()
         ops = get_ops_health()
+        agent_state = app.extensions.get("color_agent")
+        if agent_state is not None and app.config.get("AGENT_ENABLED"):
+            with agent_state.lock:
+                ops["agent"] = {"enabled": True, **agent_state.metrics}
         return jsonify(
             status="ok",
             backend="postgresql" if is_postgres() else "sqlite",
@@ -437,6 +441,10 @@ if not is_postgres():
     init_db()
 register_auth_routes(app, limiter)
 register_screening_routes(app, limiter)
+
+# Optional assistant is isolated from deterministic screening and scoring.
+from agent.routes import register_agent
+register_agent(app, limiter)
 
 
 if __name__ == "__main__":
