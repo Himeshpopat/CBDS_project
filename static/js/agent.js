@@ -132,7 +132,7 @@
   function setBusy(value) { busy = value; el('send').disabled = value; input.disabled = value; form.setAttribute('aria-busy', String(value)); }
 
   input.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
   });
 
   form.addEventListener('submit', async e => {
@@ -154,7 +154,7 @@
       if (epoch !== generation) return;
       conversation = result.conversation; render(result); status('');
     } catch (err) {
-      clearThinking();
+      if (epoch === generation) clearThinking();
       if (epoch === generation) status(err.name === 'AbortError' ? 'Reply timed out. Please try again.' : err.message, 'error');
     } finally { clearTimeout(timeout); if (epoch === generation) { setBusy(false); input.focus(); } }
   });
@@ -173,6 +173,7 @@
     catch (_) { status('Visible chat cleared; server state expires after inactivity.'); }
   }
 
+  el('clear').addEventListener('click', () => { clear(); el('adult').focus(); });
   if (channel) channel.onmessage = () => { resetVisible(); status('Chat cleared in another tab.'); };
   document.querySelectorAll('form[action="/logout"], form[action="/account/delete"]').forEach(f => f.addEventListener('submit', () => { resetVisible(); channel?.postMessage('clear'); }));
   document.addEventListener('visibilitychange', () => {

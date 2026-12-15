@@ -34,6 +34,7 @@ def main():
         if mode in {"browser", "all"}:
             commands.append(("browser", [sys.executable, "-m", "pytest", "-m", "e2e", "tests/e2e", "-q", "-ra", "--junitxml=" + str(artifacts / "browser.xml")]))
         for name, command in commands:
+            command.extend(sys.argv[2:])
             start = time.monotonic()
             result = subprocess.run(command, cwd=ROOT, env=env, check=False)
             results.append({"suite": name, "exit_code": result.returncode, "seconds": round(time.monotonic() - start, 2)})

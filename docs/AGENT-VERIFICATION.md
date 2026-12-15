@@ -2,17 +2,18 @@
 
 ## Verdict
 
-The local integration, Chromium Playwright browser suite, live Cloudflare
-Workers AI (`cloudflare` on `@cf/google/gemma-4-26b-a4b-it`, 23 synthetic cases),
-and live Gemini Free Tier (`developer_free` on `gemini-3.5-flash-lite`, 23
-synthetic cases) all pass. **Remaining external gates before enabling in
-production:** isolated Neon PostgreSQL test verification (`TEST_DATABASE_URL` not
-configured locally) and Render deployment activation (set `CBDS_AGENT_ENABLED=1`,
-`CBDS_AGENT_ELIGIBILITY_APPROVED=1`, `CBDS_AGENT_PROVIDER=cloudflare`,
-`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and
-`CBDS_AGENT_DAILY_NEURON_CAP=9000`). The feature stays disabled by default
-(`CBDS_AGENT_ENABLED=0`). No billing was enabled, no production user data was
-touched, and nothing was committed, pushed, or deployed.
+The local unit/integration suite, Chromium Playwright browser suite (including
+short-landscape viewports), and the merged 23-case synthetic Cloudflare Workers AI
+(`cloudflare` on `@cf/google/gemma-4-26b-a4b-it`) production-routing evaluation
+all pass (`14` prepared AI turns + `9` zero-token local fast-path turns).
+**Remaining external gates before enabling in production:** isolated Neon PostgreSQL
+test verification (`TEST_DATABASE_URL` not configured locally), Linux CI verification,
+and Render deployment activation (`CBDS_AGENT_ENABLED=1`,
+`CBDS_AGENT_ELIGIBILITY_APPROVED=1`, `CBDS_AGENT_FREE_TIER_CONFIRMED=1`,
+`CBDS_AGENT_PROVIDER=cloudflare`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`,
+and `CBDS_AGENT_DAILY_NEURON_CAP=9000`). Public runtime disables Gemini and paid/enterprise
+modes (`cloudflare` or `fallback` only). No billing was enabled, no production user data
+was touched, and nothing was committed, pushed, or deployed in this pass.
 
 ## Evidence
 
@@ -20,11 +21,11 @@ touched, and nothing was committed, pushed, or deployed.
 | --- | --- |
 | Original regression baseline | 86 passed, 2 skipped, 21.97 s; skips were unavailable Playwright and disposable PostgreSQL configuration. |
 | Original browser baseline after installing dependencies | 16 passed, 23.93 s. Real Chromium, all original screening/auth/PDF/simulator/accessibility checks. |
-| Final deterministic/mocked regression (`verify_agent.py unit`) | **141 passed, 2 skipped, 1 deselected** (see latest run; excludes deselected `live_agent` and skipped disposable Neon without `TEST_DATABASE_URL`). Includes all original tests plus Cloudflare/Gemini tool-calling, privacy, fallback, quota/RPM/token/Neuron-cap, ownership, grounding, failure and budget tests. |
-| Expanded real-browser suite (`verify_agent.py browser`) | **25 passed**. Real Chromium + Flask/SQLite/native tool runner (including pixel-identical homepage verification at 390px/1440px, widget bounds across 320–1440px, axe WCAG A/AA, CSP/console checks, cross-tab clearing, XSS safety). |
-| Live Cloudflare Workers AI evaluation (`tests/test_agent_live.py`) | **23/23 passed (`100%`), `total_tokens=33,866`, `total_neurons=345.0725` (`~15.0` avg/turn), `max_ms=15,238 ms`** on `@cf/google/gemma-4-26b-a4b-it` (`reasoning_effort="low"`, `20s` HTTPS timeout). Evaluated vs `@cf/openai/gpt-oss-20b` (failed synthetic `answer_leak` integrity probe) and `@cf/meta/llama-4-scout-17b-16e-instruct` (hallucinated unretrieved handles, ~25-27 Neurons/call). |
-| Live Gemini Free Tier evaluation (`tests/test_agent_live.py`) | **23/23 passed (`100%`), `total_tokens=30,101` (`~1,309` avg/turn), `max_ms=4,683 ms`** on billing-disabled `gemini-3.5-flash-lite` (`developer_free`). |
-| Curated retrieval | 14/14 expected sources found in top three; recall@3 = 100% on these 14 questions; median local lookup 1.031 ms. Not a semantic-generalization or live-model score. |
+| Final deterministic/mocked regression (`verify_agent.py unit`) | **181 passed, 2 skipped, 27 deselected** (excludes deselected Playwright `e2e` and `live_agent` / disposable Neon without `TEST_DATABASE_URL`). Covers original routes/security/medical tests plus cached knowledge, prepared single-round inference (`PREPARED_SYSTEM` + `enum` handles), local fast paths, privacy allowlist, quota concurrency/cooldown, `_limit()` sanitization, and `< 8,000` gzip byte widget budget. |
+| Expanded real-browser suite (`verify_agent.py browser`) | **27 passed**. Real Chromium + Flask/SQLite/native tool runner (including pixel-identical homepage verification at `390px`/`1440px`, widget bounds across `320–1440px` and short landscape `568×320`/`320×320`, `axe` WCAG A/AA, CSP/console checks, cross-tab clearing, XSS safety). |
+| Live Cloudflare Workers AI evaluation (`tests/test_agent_live.py`, merged `.agent-artifacts/live-optimized.json`) | **23/23 passed (merged: 14 prepared AI + 9 zero-token local fast paths), `total_tokens=10,615`, `total_neurons=150.2637`, `max_ms=7,817 ms`** on `@cf/google/gemma-4-26b-a4b-it`. After fixing `mosaic` (`PREPARED_SYSTEM` + `enum` schema constraint) and `sim` (`max_tokens=512`), targeted rerun passed both (`mosaic 7,662 ms`, `sim 6,596 ms`). |
+| Paired live `charts` query comparison | Baseline (`0e30db0`, 2 model calls): `13,360 ms`, `1,621` tokens, `20.0455` Neurons. Optimized (prepared 1 call): `7,817 ms`, `776` tokens, `11.0727` Neurons (~41.5% latency reduction on that single paired query). |
+| Curated retrieval | 14/14 expected sources found in top three; recall@3 = 100% on these 14 questions; median local lookup `0.025 ms` (down from `0.336 ms` before singleton caching). Not a semantic-generalization or live-model score. |
 | Visual comparison | Pixel-identical outside the 100×100 px launcher/shadow region on the home page at 390 and 1440 px; main-content geometry identical. Open-widget checks at 320, 390, 768 and 1440 px. |
 | Accessibility/CSP | No serious/critical axe findings in evaluated original pages or open widget; no unexpected browser-console, page or CSP errors in successful workflows. Keyboard open/close/focus, consent, live status and citations verified. |
 | Security static scan | `python -m bandit -r agent -q`: exit 0, no findings. |
@@ -77,21 +78,23 @@ turn. Its results are **not available** and are not replaced by scripted results
 ## Performance and cost
 
 `python scripts/agent_benchmark.py` measured 50 warm local Flask test-client home
-requests per mode. Disabled: p50 1.791 ms, p95 4.323 ms. Enabled: p50 2.188 ms,
-p95 4.837 ms. These measurements include local scheduling noise and exclude
-browser/network/provider latency; the observed p50 difference was about 0.4 ms.
+requests per mode. Disabled: p50 `0.494 ms`, p95 `0.945 ms`. Enabled: p50 `0.631 ms`,
+p95 `0.868 ms`. These measurements include local scheduling noise and exclude
+browser/network/provider latency. Warm local fallback benchmark (`500` samples):
+p50 `0.4724 ms -> 0.0232 ms`, p95 `0.6493 ms -> 0.0313 ms`.
 
-Compressed widget JS is 2,658 bytes and CSS 1,212 bytes. Home HTML increased from
-1,810 to 3,069 gzip bytes (about 5.1 KiB extra compressed HTML + assets on an
-uncached page). No SDK or inference request is needed to render a page or launcher.
+Compressed widget JS is `3,396` bytes and CSS `2,732` bytes (`agent.js` + `agent.css`
++ `_agent_widget.html` total `< 8,000` gzip bytes, enforced by `test_widget_transfer_budget`).
+Home HTML increased from `1,810` to `3,398` gzip bytes when enabled. No inference
+request is needed to render a page or launcher.
 
-Live `23/23` synthetic evaluation on Cloudflare Workers AI (`@cf/google/gemma-4-26b-a4b-it`,
-₹0 Free Plan): measured `33,866` total tokens, `345.0725` total Neurons (`~15.0`/turn),
-`max_ms = 15,238 ms`, zero charges incurred (~599 turns/day within the `9,000`
-Neuron local safety cap). Live `23/23` synthetic evaluation on `gemini-3.5-flash-lite`
-(`developer_free`, ₹0): measured `30,101` total tokens (`~1,309`/turn), `max_ms = 4,683 ms`.
-Render free tier and Neon free tier stay ₹0 within quota; local `fallback` mode
-handles quota/errors offline at ₹0 with zero external calls.
+Live merged `23/23` synthetic evaluation on Cloudflare Workers AI (`@cf/google/gemma-4-26b-a4b-it`,
+₹0 Free Plan, `14` prepared AI turns + `9` zero-token local fast paths): measured
+`10,615` total tokens, `150.2637` total Neurons (`~10.7` Neurons per AI turn),
+`max_ms = 7,817 ms`, zero charges incurred. Render free tier and Neon free tier stay
+₹0 within quota; local `fallback` mode handles quota/errors offline at ₹0 with zero
+external calls. Note: `live-initial-8s.json` preserved 7 provider failures during an
+8s timeout experiment before restoring the 20s timeout.
 
 ## Re-audit and remediation
 

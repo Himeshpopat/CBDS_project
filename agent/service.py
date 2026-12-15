@@ -2,10 +2,11 @@
 import http.client
 import json
 import logging
+import math
 import re
 import time
 
-from .knowledge import Knowledge
+from .knowledge import load_knowledge
 from .screenings import read_screenings
 
 log = logging.getLogger("cbds.agent")
@@ -35,6 +36,13 @@ Rules:
 - Saved results: read_screening(scope="latest|history|unified|readiness") only when asked; findings stay local (select returned handle without guessing).
 - Feature links: navigate(destination=...).
 Finish with respond using only handles returned this turn (max 3). Output no prose/URLs; server renders text."""
+PREPARED_SYSTEM = """You are the CBDS educational color vision assistant, not a clinician.
+Reviewed evidence handles and snippets are already provided below. Never diagnose,
+prescribe, invent thresholds, severity %, clinical validation, or test answers.
+Call respond exactly once:
+- If provided handles answer the question: respond(mode="answer", evidence=[1 to 3 exact handles]).
+- If none apply: respond(mode="unsupported", evidence=[]).
+Output no prose or URLs; the server renders reviewed text."""
 
 
 class AgentFailure(Exception):
@@ -54,8 +62,9 @@ def _schema(properties, required):
     return {"type": "object", "properties": properties, "required": required}
 
 
-def declarations(final_only=False):
-    result = [{"name": "respond", "description": "Finish with verified evidence handles or a safe clarification/refusal.", "parameters": _schema({"mode": {"type": "string", "enum": list(MESSAGES)}, "evidence": {"type": "array", "items": {"type": "string"}, "maxItems": 4}}, ["mode", "evidence"])}]
+def declarations(final_only=False, allowed_handles=None):
+    ev_item = {"type": "string", "enum": list(allowed_handles)} if allowed_handles else {"type": "string"}
+    result = [{"name": "respond", "description": "Finish with verified evidence handles or a safe clarification/refusal.", "parameters": _schema({"mode": {"type": "string", "enum": list(MESSAGES)}, "evidence": {"type": "array", "items": ev_item, "maxItems": 4}}, ["mode", "evidence"])}]
     if not final_only:
         result += [
             {"name": "search_knowledge", "description": "Search reviewed color vision educational evidence; no web access.", "parameters": _schema({"query": {"type": "string", "maxLength": 200}}, ["query"])},
@@ -73,10 +82,9 @@ class GeminiTransport:
         self.types = types
         # Gemini REST API enforces a >= 10s HTTP deadline (use 12s).
         options = types.HttpOptions(timeout=12000, retry_options=types.HttpRetryOptions(attempts=1))
-        if config["AGENT_PROVIDER"] == "enterprise":
-            self.client = genai.Client(enterprise=True, project=config["AGENT_PROJECT"], location=config["AGENT_LOCATION"], http_options=options)
-        else:
-            self.client = genai.Client(api_key=config["AGENT_API_KEY"], http_options=options)
+        if config["AGENT_PROVIDER"] != "developer_free":
+            raise AgentFailure("free tier required")
+        self.client = genai.Client(api_key=config["AGENT_API_KEY"], http_options=options)
         self.model = config["AGENT_MODEL"]
 
     def generate(self, contents, final_only=False):
@@ -119,9 +127,18 @@ class CloudflareTransport:
             "User-Agent": "CBDS-Agent/1.0",
         }
         self.model = (config.get("AGENT_MODEL") or "@cf/google/gemma-4-26b-a4b-it").strip()
+        if self.model != "@cf/google/gemma-4-26b-a4b-it":
+            raise AgentFailure("unreviewed model")
+        self.reserve = config.get("_AGENT_RESERVE")
+        self._prepared = False
+        self._allowed_handles = None
+
+    def set_prepared(self, prepared, allowed_handles=None):
+        self._prepared = bool(prepared)
+        self._allowed_handles = list(allowed_handles) if allowed_handles else None
 
     @staticmethod
-    def _oai_tools(final_only):
+    def _oai_tools(final_only, allowed_handles=None):
         return [
             {
                 "type": "function",
@@ -131,12 +148,12 @@ class CloudflareTransport:
                     "parameters": {**d["parameters"], "additionalProperties": False},
                 },
             }
-            for d in declarations(final_only)
+            for d in declarations(final_only, allowed_handles)
         ]
 
     @classmethod
-    def _to_messages(cls, contents):
-        messages = [{"role": "system", "content": SYSTEM}]
+    def _to_messages(cls, contents, system_prompt=SYSTEM):
+        messages = [{"role": "system", "content": system_prompt}]
         seq = 0
         for item in contents:
             role = item.get("role")
@@ -184,20 +201,28 @@ class CloudflareTransport:
     def generate(self, contents, final_only=False):
         payload = {
             "model": self.model,
-            "messages": self._to_messages(contents),
-            "tools": self._oai_tools(final_only),
+            "messages": self._to_messages(contents, PREPARED_SYSTEM if self._prepared else SYSTEM),
+            "tools": self._oai_tools(final_only, self._allowed_handles if self._prepared else None),
             "tool_choice": "required",
             "temperature": 0,
-            "max_tokens": 256,
+            "max_tokens": 512,
         }
         if "gemma-4" in self.model or "gpt-oss" in self.model:
             payload["reasoning_effort"] = "low"
         encoded = json.dumps(payload).encode("utf-8")
+        # UTF-8 bytes conservatively bound input tokens, including tool schemas.
+        # Charge reservations even on errors; no optimistic refunds or retries.
+        estimate = len(encoded) + 2048
+        neurons = self._estimate_neurons(self.model, len(encoded), 2048)
+        if self.reserve and not self.reserve(estimate, neurons):
+            raise AgentFailure("quota")
         conn = http.client.HTTPSConnection("api.cloudflare.com", timeout=20)
         try:
             conn.request("POST", self.path, body=encoded, headers=self.headers)
             resp = conn.getresponse()
-            raw = resp.read().decode("utf-8", "replace")
+            raw = resp.read(65537)
+            if len(raw) > 65536:
+                raise AgentFailure("response size")
             if resp.status >= 400:
                 raise AgentFailure("provider")
             body = json.loads(raw)
@@ -205,16 +230,22 @@ class CloudflareTransport:
             raise AgentFailure("provider") from exc
         finally:
             conn.close()
+        if not isinstance(body, dict):
+            raise AgentFailure("response shape")
         choices = body.get("choices") or []
-        if not choices or not isinstance(choices[0], dict):
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
             raise AgentFailure("empty")
         msg = choices[0].get("message") or {}
+        if not isinstance(msg, dict):
+            raise AgentFailure("message shape")
         tool_calls = msg.get("tool_calls") or []
-        if not tool_calls:
+        if not isinstance(tool_calls, list) or not 1 <= len(tool_calls) <= 3:
             raise AgentFailure("empty")
         calls = []
         parts = []
         for idx, tc in enumerate(tool_calls):
+            if not isinstance(tc, dict) or not isinstance(tc.get("function"), dict):
+                raise AgentFailure("call shape")
             fn = tc.get("function") or {}
             name = fn.get("name")
             raw_args = fn.get("arguments", "{}")
@@ -231,11 +262,18 @@ class CloudflareTransport:
             calls.append({"name": name, "args": args, "id": call_id})
             parts.append({"function_call": {"name": name, "args": args, "id": call_id}})
         usage = body.get("usage") or {}
-        prompt_tok = int(usage.get("prompt_tokens") or 0)
-        comp_tok = int(usage.get("completion_tokens") or 0)
-        total_tok = int(usage.get("total_tokens") or (prompt_tok + comp_tok))
-        raw_neurons = usage.get("neurons")
-        neurons = float(raw_neurons) if raw_neurons is not None else self._estimate_neurons(self.model, prompt_tok, comp_tok)
+        try:
+            if not isinstance(usage, dict):
+                raise ValueError("usage shape")
+            prompt_tok = int(usage.get("prompt_tokens") or 0)
+            comp_tok = int(usage.get("completion_tokens") or 0)
+            total_tok = int(usage.get("total_tokens") or (prompt_tok + comp_tok))
+            raw_neurons = usage.get("neurons")
+            neurons = float(raw_neurons) if raw_neurons is not None else self._estimate_neurons(self.model, prompt_tok, comp_tok)
+            if min(prompt_tok, comp_tok, total_tok, neurons) < 0 or not math.isfinite(neurons):
+                raise ValueError("invalid usage")
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise AgentFailure("usage") from exc
         return {"role": "model", "parts": parts}, calls, {"tokens": total_tok, "neurons": neurons}
 
     def close(self):
@@ -268,20 +306,40 @@ def validate_call(name, args):
 
 
 def run_agent(message, history, user_id, personal_allowed, config, transport_factory=None):
-    knowledge = Knowledge()
+    knowledge = load_knowledge()
     evidence = {}
     trace = []
-    contents = [{"role": "user", "parts": [{"text": json.dumps({"previous_turns": history[-4:], "question": redact(message)}, ensure_ascii=True)}]}]
+    # Send only reviewed public topic labels. Pattern redaction cannot guarantee
+    # removal of names, health details or secrets from arbitrary user text.
+    titles = {c["title"] for c in knowledge.chunks.values()}
+    public_history = [{"topics": [t for t in h.get("topics", []) if t in titles]} for h in history[-4:]]
+    search_query = message
+    if history and re.search(r"\b(?:it|that|those|them|more|why)\b", message, re.I):
+        search_query = f"{message} " + " ".join(t for t in history[-1].get("topics", []) if t in titles)
+    matched = knowledge.search(search_query)
+    public_question = "Explain these reviewed topics: " + "; ".join(c["title"] for c in matched)
+    contents = [{"role": "user", "parts": [{"text": json.dumps({"previous_turns": public_history, "question": public_question}, ensure_ascii=True)}]}]
+    prepared = config.get("AGENT_PRE_RETRIEVED", False)
+    if prepared:
+        snippets = []
+        for chunk in matched:
+            key = "knowledge:" + chunk["id"]
+            evidence[key] = knowledge.card(chunk["id"])
+            snippets.append({"handle": key, "text": chunk["text"]})
+        contents[0]["parts"].append({"text": "Reviewed search results already retrieved locally. Select relevant handles with respond: " + json.dumps(snippets)})
+        trace.append("search_knowledge")
     start = time.monotonic()
     default_factory = CloudflareTransport if config.get("AGENT_PROVIDER") == "cloudflare" else GeminiTransport
     transport = (transport_factory or default_factory)(config)
+    if hasattr(transport, "set_prepared"):
+        transport.set_prepared(prepared, list(evidence) if prepared and evidence else None)
     total_tokens = 0
     total_neurons = 0.0
     try:
         for step in range(4):
             if time.monotonic() - start > 32 or sum(len(str(item)) for item in contents) > 36000:
                 raise AgentFailure("budget")
-            content, calls, usage = transport.generate(contents, final_only=step == 3)
+            content, calls, usage = transport.generate(contents, final_only=prepared or step == 3)
             if isinstance(usage, dict):
                 total_tokens += int(usage.get("tokens") or 0)
                 total_neurons += float(usage.get("neurons") or 0.0)
@@ -294,7 +352,7 @@ def run_agent(message, history, user_id, personal_allowed, config, transport_fac
                 validate_call(call.get("name"), call.get("args"))
             if any(c["name"] == "respond" for c in calls) and len(calls) != 1:
                 raise AgentFailure("mixed finish")
-            if step == 3 and calls[0]["name"] != "respond":
+            if (prepared or step == 3) and calls[0]["name"] != "respond":
                 raise AgentFailure("iterations")
             contents.append(content)
             parts = []

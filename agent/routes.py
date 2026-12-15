@@ -1,5 +1,6 @@
 """Flask integration: existing session validation, CSRF, CSP and rate limiter."""
 import os
+import math
 import secrets
 import time
 
@@ -11,8 +12,19 @@ from .state import State
 SCREENING_KEYS = ("ishihara_expected_ids", "d15_nonce", "mosaic_expected_ids")
 
 
+def _limit(name, default, ceiling, integer=True):
+    try:
+        value = float(os.getenv(name, str(default)))
+        if not math.isfinite(value):
+            raise ValueError("nonfinite quota")
+        value = max(0, min(value, ceiling))
+        return int(value) if integer else value
+    except ValueError:
+        return default
+
+
 def register_agent(app, limiter):
-    api_key = os.getenv("CBDS_AGENT_API_KEY", "").strip() or os.getenv("CBDS_GEMINI_TEST_KEY", "").strip()
+    api_key = os.getenv("CBDS_AGENT_API_KEY", "").strip()
     cf_account_id = os.getenv("CBDS_AGENT_CF_ACCOUNT_ID", "").strip() or os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
     cf_api_token = os.getenv("CBDS_AGENT_CF_API_TOKEN", "").strip() or os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
     explicit_provider = os.getenv("CBDS_AGENT_PROVIDER", "").strip()
@@ -21,11 +33,12 @@ def register_agent(app, limiter):
     elif cf_account_id and cf_api_token:
         provider = "cloudflare"
     else:
-        provider = "developer_free"
+        provider = "fallback"
     default_model = "@cf/google/gemma-4-26b-a4b-it" if provider == "cloudflare" else "gemini-3.5-flash-lite"
     defaults = {
         "AGENT_ENABLED": os.getenv("CBDS_AGENT_ENABLED") == "1",
         "AGENT_ELIGIBILITY_APPROVED": os.getenv("CBDS_AGENT_ELIGIBILITY_APPROVED") == "1",
+        "AGENT_FREE_TIER_CONFIRMED": os.getenv("CBDS_AGENT_FREE_TIER_CONFIRMED") == "1",
         "AGENT_PROVIDER": provider,
         "AGENT_API_KEY": api_key,
         "AGENT_CF_ACCOUNT_ID": cf_account_id,
@@ -33,10 +46,10 @@ def register_agent(app, limiter):
         "AGENT_PROJECT": os.getenv("CBDS_AGENT_PROJECT", ""),
         "AGENT_LOCATION": os.getenv("CBDS_AGENT_LOCATION", "global"),
         "AGENT_MODEL": os.getenv("CBDS_AGENT_MODEL", default_model).strip() or default_model,
-        "AGENT_DAILY_CAP": int(os.getenv("CBDS_AGENT_DAILY_CAP", "150")),
-        "AGENT_RPM_CAP": int(os.getenv("CBDS_AGENT_RPM_CAP", "6")),
-        "AGENT_DAILY_TOKEN_CAP": int(os.getenv("CBDS_AGENT_DAILY_TOKEN_CAP", "250000")),
-        "AGENT_DAILY_NEURON_CAP": float(os.getenv("CBDS_AGENT_DAILY_NEURON_CAP", "9000")),
+        "AGENT_DAILY_CAP": _limit("CBDS_AGENT_DAILY_CAP", 150, 150),
+        "AGENT_RPM_CAP": _limit("CBDS_AGENT_RPM_CAP", 6, 6),
+        "AGENT_DAILY_TOKEN_CAP": _limit("CBDS_AGENT_DAILY_TOKEN_CAP", 250000, 250000),
+        "AGENT_DAILY_NEURON_CAP": _limit("CBDS_AGENT_DAILY_NEURON_CAP", 9000, 9000, False),
         "AGENT_FALLBACK_ON_ERROR": os.getenv("CBDS_AGENT_FALLBACK_ON_ERROR", "1") == "1",
     }
     app.config.update(defaults)
@@ -47,10 +60,8 @@ def register_agent(app, limiter):
 
     def ai_ready():
         prov = app.config["AGENT_PROVIDER"]
-        return bool(app.config["AGENT_ELIGIBILITY_APPROVED"] and detect_worker_count() == 1 and (
+        return bool(app.config["AGENT_ELIGIBILITY_APPROVED"] and app.config["AGENT_FREE_TIER_CONFIRMED"] and detect_worker_count() == 1 and (
             (prov == "cloudflare" and app.config["AGENT_CF_ACCOUNT_ID"] and app.config["AGENT_CF_API_TOKEN"])
-            or (prov == "enterprise" and app.config["AGENT_PROJECT"])
-            or (prov in {"developer_free", "developer_paid"} and app.config["AGENT_API_KEY"])
         ))
 
     def fallback_ready():
@@ -153,26 +164,34 @@ def register_agent(app, limiter):
             conversation.lock.release()
             return error("The assistant is busy. Please try again shortly.", 503)
         try:
-            from .service import AgentFailure, run_agent, redact
+            from .service import AgentFailure, run_agent
             from .fallback import run_fallback
 
-            if fallback_ready():
-                result, metrics = run_fallback(data["message"], identity[1], data["personal"])
+            local_result, local_metrics = run_fallback(data["message"], identity[1], data["personal"], conversation.history)
+            local_only = local_metrics["tools"] != ["fallback_knowledge"]
+            if fallback_ready() or local_only:
+                result, metrics = local_result, local_metrics
                 state.record(fallback=True)
             else:
                 rpm_cap = app.config.get("AGENT_RPM_CAP", 10)
                 token_cap = app.config.get("AGENT_DAILY_TOKEN_CAP", 250000)
                 neuron_cap = app.config.get("AGENT_DAILY_NEURON_CAP", 9000) if app.config.get("AGENT_PROVIDER") == "cloudflare" else None
-                if not state.reserve(app.config["AGENT_DAILY_CAP"], rpm_cap=rpm_cap, token_cap=token_cap, neuron_cap=neuron_cap):
+                if not state.reserve(app.config["AGENT_DAILY_CAP"], rpm_cap=rpm_cap, token_cap=token_cap, neuron_cap=neuron_cap, check_only=True):
                     if app.config.get("AGENT_FALLBACK_ON_ERROR"):
-                        result, metrics = run_fallback(data["message"], identity[1], data["personal"])
+                        result, metrics = local_result, local_metrics
                         state.record(fallback=True)
                     else:
                         return error("The assistant has reached its daily usage limit.", 429)
                 else:
                     try:
-                        result, metrics = run_agent(data["message"], list(conversation.history), identity[1], data["personal"], app.config)
-                        state.record(tokens=metrics["tokens"], neurons=metrics.get("neurons", 0.0))
+                        config = dict(app.config)
+                        config["AGENT_PRE_RETRIEVED"] = True
+                        config["_AGENT_RESERVE"] = lambda tokens, neurons: state.reserve(
+                            min(app.config["AGENT_DAILY_CAP"], 150), rpm_cap=min(rpm_cap, 6),
+                            token_cap=min(token_cap, 250000), neuron_cap=min(neuron_cap, 9000),
+                            tokens=tokens, neurons=neurons)
+                        result, metrics = run_agent(data["message"], list(conversation.history), identity[1], data["personal"], config)
+                        state.record(tokens=metrics["tokens"], neurons=metrics.get("neurons", 0.0), reserved=True)
                     except Exception as exc:
                         is_provider_err = isinstance(exc, (AgentFailure, TimeoutError, ConnectionError, OSError)) or (
                             exc.__class__.__module__.startswith("google.genai.")
@@ -180,17 +199,20 @@ def register_agent(app, limiter):
                         if not is_provider_err:
                             raise
                         state.record(failed=True)
+                        state.cooldown()
                         app.logger.warning("agent_provider_fallback")
                         if not app.config.get("AGENT_FALLBACK_ON_ERROR"):
                             return error("I could not prepare a verified answer. Please try again later, or use your existing reports.", 503)
-                        result, metrics = run_fallback(data["message"], identity[1], data["personal"])
+                        result, metrics = local_result, local_metrics
                         state.record(fallback=True)
 
-            if conversation.cancelled:
-                return error("Conversation was cleared. Please start again.", 409)
-            conversation.history.append({"question": redact(data["message"]), "topics": [c["title"] for c in result["cards"] if c["kind"] != "personal"]})
-            conversation.history[:] = conversation.history[-4:]
-            conversation.touched = time.monotonic()
+            with state.lock:
+                if conversation.cancelled:
+                    return error("Conversation was cleared. Please start again.", 409)
+                conversation.history.append({"topics": [c["title"] for c in result["cards"] if c["kind"] == "education"],
+                                             "personal": any(c["kind"] == "personal" for c in result["cards"])})
+                conversation.history[:] = conversation.history[-4:]
+                conversation.touched = time.monotonic()
             # Counts only: never log prompts, responses, tokens/IDs, findings or exception text.
             app.logger.info(
                 "agent_completed mode=%s calls=%d tokens=%d duration_ms=%d",

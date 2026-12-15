@@ -24,6 +24,7 @@ class State:
         self.tokens_today = 0
         self.neurons_today = 0.0
         self.minute_window = []
+        self.cooldown_until = 0.0
         self.metrics = {"requests": 0, "failures": 0, "tokens": 0, "neurons": 0.0, "fallbacks": 0}
 
     def purge(self):
@@ -58,33 +59,44 @@ class State:
                     value.history.clear()
                     del self.entries[key]
 
-    def reserve(self, cap, rpm_cap=10, token_cap=250000, neuron_cap=None):
+    def reserve(self, cap, rpm_cap=10, token_cap=250000, neuron_cap=None, tokens=0, neurons=0.0, check_only=False):
         with self.lock:
             now_mono = time.monotonic()
             day = time.strftime("%Y-%m-%d", time.gmtime())
             if self.day != day:
                 self.day, self.requests, self.tokens_today, self.neurons_today = day, 0, 0, 0.0
-            if self.requests >= cap or self.tokens_today >= token_cap:
+            if now_mono < self.cooldown_until:
                 return False
-            if neuron_cap is not None and self.neurons_today >= neuron_cap:
+            if self.requests >= cap or self.tokens_today + tokens >= token_cap:
+                return False
+            if neuron_cap is not None and self.neurons_today + neurons >= neuron_cap:
                 return False
             cutoff = now_mono - 60.0
             self.minute_window = [t for t in self.minute_window if t > cutoff]
             if len(self.minute_window) >= rpm_cap:
                 return False
+            if check_only:
+                return True
             self.minute_window.append(now_mono)
             self.requests += 1
+            self.tokens_today += tokens
+            self.neurons_today += neurons
             self.metrics["requests"] += 1
             return True
 
-    def record(self, tokens=0, neurons=0.0, failed=False, fallback=False):
+    def record(self, tokens=0, neurons=0.0, failed=False, fallback=False, reserved=False):
         with self.lock:
-            self.tokens_today += tokens
-            self.neurons_today += float(neurons or 0.0)
+            if not reserved:
+                self.tokens_today += tokens
+                self.neurons_today += float(neurons or 0.0)
             self.metrics["tokens"] += tokens
             self.metrics["neurons"] += float(neurons or 0.0)
             self.metrics["failures"] += int(failed)
             self.metrics["fallbacks"] += int(fallback)
+
+    def cooldown(self):
+        with self.lock:
+            self.cooldown_until = time.monotonic() + 60
 
     def start_cleanup(self):
         def cleanup():

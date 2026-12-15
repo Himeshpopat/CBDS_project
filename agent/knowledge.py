@@ -5,6 +5,8 @@ import math
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
+from collections import Counter
+from functools import lru_cache
 
 PATH = Path(__file__).with_name("knowledge.json")
 HOSTS = {"www.nei.nih.gov", "www.nhs.uk", "www.w3.org", "pubmed.ncbi.nlm.nih.gov"}
@@ -40,18 +42,16 @@ class Knowledge:
                 raise ValueError("Invalid knowledge ID")
             self.chunks[c["id"]] = c
         self.index = {k: tokens(c["title"] + " " + c["tags"] + " " + c["text"]) for k, c in self.chunks.items()}
+        df = Counter(t for words in self.index.values() for t in set(words))
+        n = len(self.index)
+        self.weights = {key: {t: math.log(1 + (n - df[t] + .5) / (df[t] + .5)) * tf / (tf + 1.2)
+                              for t, tf in Counter(words).items()} for key, words in self.index.items()}
 
     def search(self, query, limit=3):
         terms = set(tokens(query))
         ranked = []
-        n = len(self.index)
-        for key, words in self.index.items():
-            score = 0
-            for term in terms:
-                tf = words.count(term)
-                df = sum(term in doc for doc in self.index.values())
-                if tf:
-                    score += math.log(1 + (n - df + .5) / (df + .5)) * tf / (tf + 1.2)
+        for key, weights in self.weights.items():
+            score = sum(weights.get(term, 0) for term in terms)
             if score > 0:
                 ranked.append((score, key))
         return [self.chunks[key] for _, key in sorted(ranked, key=lambda x: (-x[0], x[1]))[:limit]]
@@ -59,3 +59,9 @@ class Knowledge:
     def card(self, key):
         c = self.chunks[key]
         return {"title": c["title"], "text": c["text"], "sources": [{"title": c["title"], "url": c["url"]}], "kind": "education"}
+
+
+@lru_cache(maxsize=1)
+def load_knowledge():
+    """Immutable reviewed release, loaded once per process; restart after updates."""
+    return Knowledge()

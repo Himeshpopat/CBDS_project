@@ -313,21 +313,26 @@ python scripts/loadtest.py http://127.0.0.1:8000 50
 # Optional color vision assistant
 
 The integrated assistant is a closed-by-default floating widget (`CBDS_AGENT_ENABLED`,
-default `0`) engineered for **₹0 deployment**. It supports **Cloudflare Workers AI Free Plan**
-(`CBDS_AGENT_PROVIDER=cloudflare` on `@cf/google/gemma-4-26b-a4b-it`, verified live `23/23`
-at `~15.0` Neurons/turn with a local `9,000` Neurons/day guard below Cloudflare's `10,000`/day
-limit), **Gemini Free Tier** (`developer_free` on `gemini-3.5-flash-lite`, verified live `23/23`),
-and a **100% offline Deterministic Local Fallback** (`agent/fallback.py`, `CBDS_AGENT_PROVIDER=fallback`),
-clearly distinguishing `AI-Assisted` responses from `Deterministic Local Fallback` badges in the UI.
-Personal screening findings never leave the server, and existing screening math,
-UI, auth, and security controls remain untouched.
+default `0`) engineered for **₹0 deployment**. Public runtime inference supports
+**Cloudflare Workers AI Free Plan** (`CBDS_AGENT_PROVIDER=cloudflare` on
+`@cf/google/gemma-4-26b-a4b-it`, with `CBDS_AGENT_FREE_TIER_CONFIRMED=1` and a local
+`9,000` Neurons/day guard below Cloudflare's `10,000`/day limit) alongside a
+**100% offline Deterministic Local Fallback** (`agent/fallback.py`, `CBDS_AGENT_PROVIDER=fallback`).
+Greetings, urgent-vision guidance, integrity refusals, navigation, and saved personal
+summaries resolve deterministically on the CBDS server at `0` external tokens; general
+educational questions use single-round pre-retrieved inference with only reviewed topic
+labels/snippets sent externally (`source_mode` `"ai"` vs `"fallback"`, with `(Offline fallback)`
+noted unobtrusively when local fallback handles a request). Personal screening findings
+never leave the server, and existing screening math, UI, auth, and security controls
+remain untouched.
 
 Read [architecture, provider eligibility and ₹0 activation](docs/AGENT.md) and
 [verification evidence and remaining gates](docs/AGENT-VERIFICATION.md) before enabling.
-Isolated Neon PostgreSQL testing (`TEST_DATABASE_URL`) remains pending before production rollout.
+Isolated Neon PostgreSQL testing (`TEST_DATABASE_URL`) and production deployment approval
+remain pending.
 
 Reproduce local offline & Chromium verification with `pip install -r requirements-dev.txt`,
 `python -m playwright install chromium`,
 `npm install --no-save --package-lock=false axe-core@4.14.1`, then
-`python scripts/verify_agent.py all` (`140 passed` unit + `25 passed` Chromium E2E). Run live synthetic
-free-tier evaluation with `CBDS_AGENT_LIVE_TEST=1 CBDS_AGENT_ELIGIBILITY_APPROVED=1 python -m pytest tests/test_agent_live.py -m live_agent -v`.
+`py scripts/verify_agent.py all` (`181 passed` unit + `27 passed` Chromium E2E). Run live
+synthetic Cloudflare evaluation with `CBDS_AGENT_LIVE_TEST=1 CBDS_AGENT_FREE_TIER_CONFIRMED=1 py -m pytest tests/test_agent_live.py -m live_agent -v`.

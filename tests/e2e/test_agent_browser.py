@@ -17,9 +17,9 @@ class BrowserTransport:
 
     def generate(self, contents, final_only=False):
         question = json.loads(contents[0]["parts"][0]["text"])["question"]
-        key = "daily" if "work" in question.lower() else "accessible"
+        key = "daily" if "daily" in question.lower() or "work" in question.lower() else "accessible"
         personal = "my latest" in question.lower()
-        if self.step == 0:
+        if self.step == 0 and not final_only:
             call = {"name": "read_screening", "args": {"scope": "latest"}} if personal else {"name": "search_knowledge", "args": {"query": "school colleagues work" if key == "daily" else "accessible charts"}}
         else:
             call = {"name": "respond", "args": {"mode": "answer", "evidence": ["screening:latest" if personal else "knowledge:" + key]}}
@@ -33,9 +33,9 @@ class BrowserTransport:
 @pytest.fixture
 def enabled(base_url, monkeypatch):
     import app as module
-    for key, value in {"AGENT_ENABLED": True, "AGENT_ELIGIBILITY_APPROVED": True, "AGENT_PROVIDER": "developer_paid", "AGENT_API_KEY": "synthetic", "AGENT_DAILY_CAP": 200}.items():
+    for key, value in {"AGENT_ENABLED": True, "AGENT_ELIGIBILITY_APPROVED": True, "AGENT_PROVIDER": "cloudflare", "AGENT_CF_ACCOUNT_ID": "synthetic", "AGENT_CF_API_TOKEN": "synthetic", "AGENT_FREE_TIER_CONFIRMED": True, "AGENT_DAILY_CAP": 200}.items():
         monkeypatch.setitem(module.app.config, key, value)
-    monkeypatch.setattr("agent.service.GeminiTransport", BrowserTransport)
+    monkeypatch.setattr("agent.service.CloudflareTransport", BrowserTransport)
     return base_url
 
 
@@ -146,7 +146,8 @@ def test_clear_revokes_visible_conversation_in_other_tab(browser, enabled):
         a.click("#cv-agent-send")
         expect(a.locator("#cv-agent-log")).to_contain_text("symbols, shapes")
         b.goto(enabled + "/about")
-        b.evaluate("new BroadcastChannel('cbds-assistant-clear').postMessage('clear')")
+        b.click("#cv-agent-launch")
+        b.click("#cv-agent-clear")
         expect(a.locator("#cv-agent-log")).to_be_empty()
         expect(a.locator("#cv-agent-consent")).not_to_be_checked()
         expect(a.locator("#cv-agent-privacy")).to_be_visible()
@@ -179,6 +180,31 @@ def test_closed_widget_is_only_visual_addition(browser, base_url, monkeypatch, w
         diff = ImageChops.difference(before, after)
         diff.save(ARTIFACTS / f"home-{width}-difference.png")
         assert diff.getbbox() is None, "Unexpected visual change outside widget"
+        pg.assert_clean()
+    finally:
+        pg.close()
+
+@pytest.mark.parametrize('width,height', [(320, 360), (568, 320)])
+def test_short_viewport_controls_remain_usable(browser, enabled, width, height):
+    pg = Page(browser, width=width, height=height)
+    p = pg.page
+    try:
+        p.goto(enabled + '/')
+        p.click('#cv-agent-launch')
+        p.check('#cv-agent-adult')
+        p.check('#cv-agent-consent')
+        p.click('#cv-agent-accept')
+        p.fill('#cv-agent-input', 'Hello')
+        p.click('#cv-agent-send')
+        expect(p.locator('#cv-agent-log')).to_contain_text('Hello.')
+        panel = p.locator('#cv-agent-panel').bounding_box()
+        for selector in ['#cv-agent-clear', '#cv-agent-close', '#cv-agent-input', '#cv-agent-send']:
+            b = p.locator(selector).bounding_box()
+            assert b['y'] >= panel['y'] and b['y'] + b['height'] <= panel['y'] + panel['height'] + 1
+        p.click('#cv-agent-clear')
+        expect(p.locator('#cv-agent-log')).to_be_empty()
+        expect(p.locator('#cv-agent-consent')).not_to_be_checked()
+        p.screenshot(path=str(ARTIFACTS / f'widget-short-{width}.png'))
         pg.assert_clean()
     finally:
         pg.close()

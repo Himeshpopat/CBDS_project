@@ -1,175 +1,153 @@
-# Color vision assistant: architecture and operations
+# CBDS assistant: zero-cost operation
 
-Reviewed 2026-12-15. **Local, Playwright Chromium, live Cloudflare Workers AI (`cloudflare` on `@cf/google/gemma-4-26b-a4b-it`, synthetic 23-case suite), and live Gemini Free Tier (`developer_free`, synthetic 23-case suite) verified; isolated Neon PostgreSQL test and production release approval remain pending.** The feature stays disabled by default (`CBDS_AGENT_ENABLED=0`). No production deployment, paid inference, production-data changes, commit or push was performed.
+Reviewed 2026-12-15. Production modes are `cloudflare` and `fallback`. No paid
+provider, billing upgrade, AI Gateway, external vector database or background
+inference is enabled. See [verification](AGENT-VERIFICATION.md) for measured results
+and the remaining production deployment gates.
 
-## Decisions and research
+## Provider decision and official sources
 
-| Provider | Rationale and evidence |
+| Option | Free allowance, privacy and suitability |
 | --- | --- |
-| Preferred `cloudflare`: `@cf/google/gemma-4-26b-a4b-it` | Verified live on Cloudflare Workers AI Free Plan (**`23/23` synthetic cases passed (`100%`)**, `33,866` total tokens, **`345.07` Neurons total (`~15.0` Neurons/turn)**, `max_ms=15,238 ms`, `reasoning_effort="low"`, `20s` stdlib HTTPS `urllib` timeout, zero extra pip dependencies). Evaluated against `@cf/openai/gpt-oss-20b` (failed the synthetic `answer_leak` integrity probe at both `low` and `medium` reasoning effort, returning `unsupported` instead of `integrity`, and cost `~12-16` Neurons per single step) and `@cf/meta/llama-4-scout-17b-16e-instruct` (hallucinated unretrieved handles and cost `~25-27` Neurons per single step). Free plan gives **10,000 Neurons/day** at ₹0; CBDS enforces `CBDS_AGENT_DAILY_NEURON_CAP=9000` (capacity ~599 turns/day at 15 Neurons/turn; default `CBDS_AGENT_DAILY_CAP=150`) before falling back cleanly. |
-| Secondary `developer_free`: `gemini-3.5-flash-lite` (`google-genai==3.9.0`) | Retained as secondary free-tier option (`23/23` synthetic cases passed, `max_ms=4,683 ms`, `30,101` total tokens, `~1,309` avg tokens/turn, 15 RPM limit). Gemini Unpaid Services prohibit clinical/medical advice, minor-targeted services (`18+`), and allow Google improvement/human review; therefore adult + consent gates stay mandatory and saved findings remain strictly local on the Flask server. |
-| Offline `fallback` (`agent/fallback.py`) | Zero external calls, zero provider ToS/retention exposure, ₹0 cost. Activated explicitly (`CBDS_AGENT_PROVIDER=fallback`) or automatically whenever `AGENT_FALLBACK_ON_ERROR=1` and daily request/RPM/token/Neuron caps or live provider errors trigger. |
-| Explicit `ai` vs `fallback` provenance | Every reply carries `source_mode` (`ai` vs `fallback`) and a visible widget badge (`AI-Assisted (Cloudflare Workers AI)`, `AI-Assisted (Gemini Free Tier)`, or `Deterministic Local Fallback (Offline Mode)`) without silent impersonation of AI inference. |
-| Evidence selection instead of medical prose generation | The LLM chooses tools, queries, follow-up actions and evidence handles. The server renders fixed reviewed education and deterministic personalized explanations. This restricts expressive breadth but makes invented diagnoses, numeric severity, arbitrary links and answer-key output unavailable to the model. |
-| Local lexical retrieval | Thirteen short, reviewed topic chunks need neither an embedding service nor a vector database. Top-three recall is 14/14 on the initial curated questions. This is a small test set, not proof of general semantic recall. [Neon supports pgvector](https://neon.com/docs/extensions/pgvector), but adding it is unjustified until measured retrieval misses warrant it. |
-| Native orchestration, no agent framework | Four model rounds and four narrowly scoped functions fit a small auditable loop. A framework, separate service, external vector store or model training would increase deployment and failure modes without a demonstrated benefit. |
-| One Render process, two simultaneous agent requests | Preserves two of the existing four Gunicorn threads for other work. Process-local state matches the existing Procfile. Multi-process/multi-instance deployment needs shared state/budgets first. [Render free-instance limitations](https://render.com/docs/free) make free hosting unsuitable for a production availability commitment. |
+| **Selected: Cloudflare Workers Free / `@cf/google/gemma-4-26b-a4b-it`** | [10,000 neurons per UTC day](https://developers.cloudflare.com/workers-ai/platform/pricing/); exhaustion fails on Free, while Workers Paid can charge overage. [Text generation defaults to 300 RPM](https://developers.cloudflare.com/workers-ai/platform/limits/). CBDS uses substantially lower limits. The [model page](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/) supports function calling and lists $0.10/M input and $0.30/M output token equivalents. Only this reviewed model is allowed; some other models require payment. |
+| Cloudflare privacy and license | [Standard stateless inference](https://developers.cloudflare.com/workers-ai/platform/data-usage/) is not used for training and does not retain content beyond processing, subject to safety/legal exceptions; operational metadata can remain. No Gateway logging, caching or stateful features are used. [Gemma 4 uses Apache 2.0](https://gemma.ai/resources/apache-2/), unlike earlier Gemma licenses. Cloudflare's [subscription agreement](https://www.cloudflare.com/terms/) still applies. This app selects reviewed educational text, not medical diagnoses or treatment. |
+| Gemini Free / `gemini-3.5-flash-lite` | The existing key is billing-disabled, but **public CBDS chat is not enabled for Gemini**. [Terms](https://aistudio.google.com/docs/terms) restrict clients likely to be accessed by under-18s, medical advice/clinical use, sensitive/confidential/personal inputs on unpaid services, and require paid service for EEA/UK/Switzerland users. A checkbox alone does not establish audience eligibility. Free inputs may support improvement and human review. [RPM/TPM/RPD are project-specific](https://aistudio.google.com/docs/rate-limits); consult AI Studio rather than assuming a universal 15 RPM. The SDK adapter remains for isolated synthetic diagnostics, not public activation or automatic failover. |
+| Groq Free alternatives | [Current published limits](https://console.groq.com/docs/rate-limits) include `openai/gpt-oss-20b`, `openai/gpt-oss-120b` and `qwen/qwen3.8-27b`: 10 RPM, 100 RPD, 8,000 TPM and 200,000 TPD; account dashboard is authoritative. [Retention](https://console.groq.com/docs/your-data) has reliability/abuse exceptions and configurable ZDR. [Billing FAQ](https://console.groq.com/docs/billing-faqs) requires adding payment details to upgrade. [AI policy](https://console.groq.com/docs/legal/ai-policy) restricts harmful consequential healthcare decisions without oversight. Not integrated: it adds an adapter without a demonstrated benefit over the existing Cloudflare integration. |
+| Local inference | [Ollama tool calling](https://docs.ollama.com/capabilities/tool-calling) can run local models such as [Qwen3](https://ollama.com/library/qwen3); [disable cloud features](https://docs.ollama.com/faq) with `OLLAMA_NO_CLOUD=1`. Local inference has no per-request provider fee but requires RAM, storage and electricity. This machine has 8 GB RAM and limited free memory; Ollama is not installed. No model/runtime was downloaded. The existing deterministic local fallback is available immediately without a model or new service. |
 
-Alternatives considered: larger Gemini Flash/Pro-class models may improve ambiguous
-tool selection but must demonstrate that benefit on the evaluation set before
-accepting extra latency/cost; no comparative live benchmark was possible. Another
-provider would require another contract review and adapter. A self-hosted model
-avoids external message processing but adds inference infrastructure absent from
-this Flask deployment. The selected constrained architecture is a technical
-choice, not a claim that this is the most accurate model across providers.
+The user confirmed Workers Free, no paid plan and no prepaid credits. The explicit
+`CBDS_AGENT_FREE_TIER_CONFIRMED=1` attestation records that requirement; it does not
+query or change billing. Keep the account Free. Application counters cannot stop
+charges if an operator later changes the provider account to Paid.
 
-## Flow and trust boundaries
+## Request architecture and privacy
 
-1. The only new visible component is the bottom-right collapsible widget. It is
-   closed by default, uses existing fonts/colors, and adds no navigation or page.
-2. CSRF and the existing active-session validator run before the agent handler.
-   The server binds conversation state to a random session nonce, user ID and
-   session version; neither the user nor the model supplies an authorization ID.
-3. Adult and external-processing consent are required on each request. Local
-   personal-summary access has a separate checkbox. Names, email, phone numbers,
-   stored scores, raw answers and report JSON are not part of tool responses to
-   Google. User-written messages receive best-effort pattern redaction; names and
-   arbitrary health details cannot be reliably detected. The disclosure therefore
-   asks users not to enter identifying information or medical records.
-4. The model receives the current message and up to four prior redacted questions
-   with public topic titles. It can call:
-   - `search_knowledge(query)`: returns up to three reviewed snippets and handles.
-   - `read_screening(scope)`: latest/history/unified/readiness, current user only.
-     The provider receives only an opaque handle; personal findings remain local.
-   - `navigate(destination)`: one of seven fixed existing features.
-   - `respond(mode, evidence)`: final structured selection or a fixed clarification,
-     greeting, scope refusal, unsupported-answer response or integrity refusal.
-5. Tool batches are validated in full before execution. Unknown tools, extra
-   identity arguments, fabricated/unretrieved handles, excessive calls and invalid
-   output are rejected. Raw model prose is never rendered. Thought signatures and
-   function-call IDs are preserved through the SDK conversation.
-6. The server reads only owned rows, with fixed SQL and limits. PostgreSQL uses a
-   read-only transaction, a three-second statement timeout and one-second lock
-   timeout. Existing Python classification and unified-profile logic are reused;
-   the agent never calculates screening scores or overwrites results.
-7. The browser uses text nodes, not HTML/Markdown evaluation. Links are allowlisted
-   again in the client. The existing CSP is unchanged.
+1. Existing session validation, CSRF, screening pause, consent and personal-access
+   checks apply. Requests have a 1,000-character/4 KiB bound. No supplied user ID,
+   SQL, external URL, shell command, diagnosis or answer key is accepted as a tool.
+2. A cached, hash-verified 13-topic index searches locally. TF-IDF weights are
+   precomputed once. Greetings, urgent guidance, integrity refusals, navigation and
+   personal summaries use local routing without any model call.
+3. Educational retrieval passes only reviewed public topic labels, public topic
+   history and reviewed snippets to Cloudflare. Raw questions, names, arbitrary
+   health details, credentials and saved findings never enter its request. This
+   is an allowlist boundary, not best-effort PII redaction. Topics themselves may
+   reveal a broad educational interest; no identity or private findings accompany them.
+4. One native `respond` function call selects only handles retrieved this turn.
+   Only reviewed text/citations are rendered. Unknown handles, actions, extra
+   fields, malformed responses and oversized output fail safely to local evidence.
+   The bounded multi-round runner remains covered for adapter compatibility.
+5. Personal summaries read only the authenticated user's rows (history max 10,
+   latest max 3), preserve existing scoring and never modify results. PostgreSQL
+   statements have read-only/statement/lock guards. No schema or scoring changes.
+6. Four turns of public topic labels and a personal-context boolean remain in
+   process memory. There is no retained question transcript or stored private
+   summary. Expiry is 30 minutes of inactivity; cleanup runs every minute. Clear,
+   logout, session changes and cross-tab messages revoke chat state. Saved reports
+   do not expire when chat expires.
 
-The model cannot inspect private findings, so it cannot improvise explanations
-about subtle combinations of those findings. Local deterministic summaries explain
-patterns, missing tests, inconclusive results, conflicts, dates and readiness.
-Existing report links provide the full record. History is limited to ten results.
-Dates are shown without inventing a clinical expiry threshold or interpreting a
-change in score as disease progression.
+“Local” means inside the existing CBDS application and its configured database,
+not exclusively on the visitor's device. Existing Neon data storage remains
+unchanged. Browser rendering uses text nodes, allowlisted links, existing CSP,
+keyboard controls and reduced-motion styles. Local replies visibly say offline
+fallback. The assistant is paused while a screening nonce is active.
 
-## Knowledge maintenance and medical limits
+Public-topic-only inference intentionally limits semantic interpretation: complex
+or ambiguous questions may receive broad reviewed cards or a clarification. This
+is not a clinical triage system, diagnostic device or occupational assessment.
+Existing online-screening and display-self-check caveats remain in every summary.
 
-`agent/knowledge.json` contains original short paraphrases, explicit source links,
-topic keywords, provenance notes, a review date and a version. It does not copy
-whole articles, copyrighted test plates or answer keys. Topic-sized chunks avoid
-splitting caveats away from claims. Cleaning consists of reviewed plain text and
-strict schema/URL validation; the deterministic index tokenizes normalized text
-and ranks lexical matches with term-frequency/inverse-document-frequency weights.
-No embeddings are generated. There is no arbitrary web-fetch or upload tool.
+## Quotas and failure handling
 
-Sources include [NEI basics](https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/color-blindness),
-[NEI assessment](https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/color-blindness/testing-color-vision-deficiency),
-[NEI types](https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/color-blindness/types-color-vision-deficiency),
-[NHS guidance](https://www.nhs.uk/conditions/colour-vision-deficiency/),
-[W3C use of color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html),
-and the [Vingrys/King-Smith published abstract](https://pubmed.ncbi.nlm.nih.gov/3257208/).
-CBDS-specific limitations cite the existing app's About, Unified Report and
-Simulation pages, not medical literature purporting to validate this application.
+One process, two simultaneous assistant requests; other Gunicorn threads remain
+available. Public chat is limited to six requests/minute and thirty/hour/IP.
+Before **each outbound call**, a lock-protected reservation enforces at most six
+calls/minute, 150 calls/UTC day, 250,000 conservative token units and 9,000 neurons.
+Environment settings may lower but cannot raise those ceilings. Input UTF-8 bytes
+plus a 2,048-token safety allowance conservatively reserve usage; no refunds on
+failed calls. Actual completion output is capped at 256 tokens. This deliberately
+reduces available daily calls below estimates based on average observed usage.
 
-For an update: recheck the original sources and reuse permissions; edit the
-paraphrases and provenance; bump the version/review date; have the medical claims
-reviewed; calculate SHA-256 of the file with LF line endings; update
-`REVIEWED_SHA256` in `agent/knowledge.py`; run `python scripts/agent_kb.py` and the
-retrieval/safety evaluations. An unexpected hash change disables answers rather
-than silently trusting modified documents. Git review is the publication gate;
-the hash is an integrity check, not protection against an attacker who can modify
-both application code and the corpus.
+No retries, account rotation, paid model switch or automatic purchase occurs.
+The HTTP operation uses a 20-second socket timeout and a 64 KiB response bound.
+A recognized provider failure triggers a 60-second process-wide cooldown; local
+fallback remains available. Socket timeouts are not an absolute wall-clock SLA.
+Quota reservations and conversations reset on process restart; the provider's
+account-wide Free limit is the durable no-overage boundary. Other workloads on
+that account share its quota. Multi-worker deployment fails closed.
 
-Ishihara images are educational scans on uncontrolled screens; D-15 is an adapted
-screen-based task; Mosaic has no validated clinical norms; Display Readiness is
-self-attestation; simulation is illustrative. These pre-existing limitations
-remain visible. No clinical sensitivity, specificity, treatment efficacy or
-diagnostic safety claim is established by this implementation.
+## Exact configuration and activation
 
-## Configuration and exact activation steps
+1. Keep Cloudflare Workers **Free**, no prepaid AI Gateway credits. In Cloudflare
+   dashboard, copy the account ID. Under profile **API Tokens**, create a scoped
+   Workers AI token for that account with **Account / Workers AI / Read** permission.
+   Do not share the token in chat or put it in client JavaScript.
+2. In the gitignored local `.env` (or, only after deployment approval, the service's
+   secret environment), set:
 
-Keep `CBDS_AGENT_ENABLED=0` until all release gates below are met. Existing setup,
-database initialization and the Procfile remain unchanged. No migration or
-pgvector extension is needed for the assistant.
-
-1. Install `pip install -r requirements.txt`; validate `python scripts/agent_kb.py`.
-2. **Choose compliant ₹0 mode (`cloudflare`, `developer_free`, or `fallback`):**
-   - For **₹0 Cloudflare Workers AI (Preferred)**: uses standard stateless REST (`/ai/v1/chat/completions`, Zero Data Retention on standard Workers AI inference) with `10,000` Free Plan Neurons/day hard-capped locally at `9,000` Neurons/day. Configure in `.env` or Render Environment Variables (never commit):
-     - `CBDS_AGENT_PROVIDER=cloudflare`
-     - `CBDS_AGENT_MODEL=@cf/google/gemma-4-26b-a4b-it`
-     - `CLOUDFLARE_ACCOUNT_ID=<your-cloudflare-account-id>`
-     - `CLOUDFLARE_API_TOKEN=<workers-ai-read-token>`
-     - `CBDS_AGENT_ELIGIBILITY_APPROVED=1`
-     - `CBDS_AGENT_DAILY_NEURON_CAP=9000`, `CBDS_AGENT_DAILY_CAP=150`, `CBDS_AGENT_RPM_CAP=6`, `CBDS_AGENT_DAILY_TOKEN_CAP=250000`, `CBDS_AGENT_FALLBACK_ON_ERROR=1`
-   - For **₹0 offline deterministic mode** (zero external calls, zero provider ToS/minor/data-retention exposure): set `CBDS_AGENT_ENABLED=1` and `CBDS_AGENT_PROVIDER=fallback`. No API key or external eligibility flag is required.
-   - For **₹0 Gemini Free Tier inference (`developer_free`, secondary)**: confirm Google AI Studio project has **billing disabled**, verify your audience/educational non-clinical compliance under Gemini Developer API Terms (`18+` non-clinical screening guidance, no PII/findings sent externally), and configure `CBDS_AGENT_PROVIDER=developer_free`, `CBDS_AGENT_MODEL=gemini-3.5-flash-lite`, `CBDS_AGENT_API_KEY=<key>`, `CBDS_AGENT_ELIGIBILITY_APPROVED=1`.
-3. *(Optional Enterprise / Vertex AI)*: set `CBDS_AGENT_PROVIDER=enterprise`, `CBDS_AGENT_PROJECT=<id>`, `CBDS_AGENT_LOCATION=<region>`, ADC credentials (`GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/google-credentials.json`), and `CBDS_AGENT_ELIGIBILITY_APPROVED=1`.
-4. Live synthetic evaluation (uses ₹0 free tier when `CBDS_AGENT_PROVIDER=developer_free`, synthetic questions only, paced within 15 RPM):
-   ```powershell
-   $env:CBDS_AGENT_LIVE_TEST='1'; $env:CBDS_AGENT_ELIGIBILITY_APPROVED='1'
-   python -m pytest tests/test_agent_live.py -m live_agent -v -s
+   ```dotenv
+   CBDS_AGENT_ENABLED=1
+   CBDS_AGENT_PROVIDER=cloudflare
+   CBDS_AGENT_MODEL=@cf/google/gemma-4-26b-a4b-it
+   CLOUDFLARE_ACCOUNT_ID=<account-id>
+   CLOUDFLARE_API_TOKEN=<scoped-token>
+   CBDS_AGENT_ELIGIBILITY_APPROVED=1
+   CBDS_AGENT_FREE_TIER_CONFIRMED=1
+   CBDS_AGENT_DAILY_CAP=150
+   CBDS_AGENT_RPM_CAP=6
+   CBDS_AGENT_DAILY_TOKEN_CAP=250000
+   CBDS_AGENT_DAILY_NEURON_CAP=9000
+   CBDS_AGENT_FALLBACK_ON_ERROR=1
+   WEB_CONCURRENCY=1
    ```
-5. Provide a disposable Neon branch with `TEST_DATABASE_URL` and `TEST_DIRECT_DATABASE_URL`, distinct from production, and run `CBDS_TEST_BACKEND=postgres pytest tests/test_security.py tests/test_agent.py -q`.
-6. Run `python scripts/verify_agent.py all`, `bandit -r . -x ./tests,./scripts -q`, `pip-audit -r requirements.txt`, and `node --check static/js/*.js`. Only then set `CBDS_AGENT_ENABLED=1` on a single-worker (`--workers 1`) Render service.
 
-The required external inputs are: an eligible provider project/contract and secure
-credentials, explicit inference-spend approval, a disposable Neon branch, and
-deployment approval. No actual account quota, balance, regional entitlement or
-production infrastructure configuration was accessible in this task.
+3. Restart the existing local Flask process. Open the widget, accept the permissions
+   and ask a synthetic question such as “How can I make charts accessible?”.
+   `/api/agent/status` should report `available: true`, `mode: ai`; this endpoint
+   checks configuration, not provider availability. No inference runs at startup.
+4. For entirely offline operation, set `CBDS_AGENT_PROVIDER=fallback` and restart.
+   No provider token, eligibility flag or free-plan flag is required in this mode.
+5. Your Gemini key needs no activation for this application. Do not enable Gemini
+   billing; public `developer_free`, `developer_paid`, `enterprise` and unknown
+   provider configurations are rejected. A test key is never used as a runtime key.
+6. Disable the assistant with `CBDS_AGENT_ENABLED=0` and restart. Screenings,
+   reports and account functionality remain available. No schema rollback needed.
 
-## Budgets, retention and operations
+The tracked example remains disabled. The existing local `.env` already enabled
+Cloudflare; this pass only added the confirmed free-plan attestation, without
+printing or changing its credentials. No deployment or external configuration was
+changed.
 
-- Input: 1,000 characters, 4 KiB request body, four prior turns, 24,000-character
-  conversation bound before each model round. Four model calls, at most eight
-  tool calls total and three per round; final round can only finish.
-- Provider: eight-second request timeout, one attempt (no hidden retries), 2,048
-  output tokens per call; observed total-token usage above 24,000 aborts subsequent
-  work. A call already made is billable even if its output is rejected.
-- Service: two in-flight requests, six/minute and thirty/hour per IP, and process-local free-quota guards (`AGENT_DAILY_CAP=150` requests/UTC day, `AGENT_RPM_CAP=6` turns/minute, `AGENT_DAILY_TOKEN_CAP=250,000` tokens/day, and `AGENT_DAILY_NEURON_CAP=9,000` Neurons/day when using Cloudflare so usage stays safely below Cloudflare's `10,000` Free Plan limit). When quotas or live provider errors hit and `AGENT_FALLBACK_ON_ERROR=1`, requests degrade cleanly to grounded deterministic fallback (`source_mode="fallback"`). Process counters reset on restart.
-- Memory: at most 128 conversations, no transcripts in cookies or the database,
-  no private findings in history, 30-minute inactivity expiry with cleanup within
-  a further minute. A page reload loses the visible conversation. Clear revokes
-  consent and deletes that session's stored conversations, including in-flight
-  response delivery; tabs receive a clear notification. Logout/account deletion
-  clears current-session state. Provider-held copies follow the provider agreement
-  and cannot be erased by this application's Clear button.
-- `/api/agent/status` reports local configuration, not live provider health.
-  `/healthz` includes enabled-agent request/failure/token counters only. Logs contain
-  completion duration, call count and token totals, never message text, findings,
-  account IDs or exception bodies. Alert on failure rate, latency, provider 429s
-  in provider monitoring and nearing budget. Do not enable SDK HTTP debug logging.
-- Expected API failures return a generic recoverable message; no automatic retry
-  or false answer. The rest of the application remains usable. Screening nonces
-  pause assistance across pages/tabs; the widget is disabled on screening pages.
-  An explicit control on another page can abandon unfinished nonces to resume
-  chat. This does not submit, score or save the abandoned screening.
+## Whole-project zero-cost boundary
 
-Measured free-tier usage across 23 synthetic cases (₹0):
-- **Cloudflare Workers AI (`@cf/google/gemma-4-26b-a4b-it`)**: **33,866 total tokens**, **345.07 Neurons total (`~15.0` Neurons/turn)**, `max_ms = 15,238 ms`, ₹0 direct inference charge (~599 turns/day within the `9,000` Neuron local guard).
-- **Gemini Free Tier (`gemini-3.5-flash-lite`)**: **30,101 total tokens (`~1,309`/turn)**, `max_ms = 4,683 ms`, ₹0 direct inference charge.
-Render free tier and Neon free tier stay ₹0 within free quotas; local deterministic `fallback` runs offline at ₹0.
+Keep [Render Free](https://render.com/docs/free), [Neon Free](https://neon.com/pricing)
+and [Brevo Free](https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan)
+without paid add-ons. Current published allowances include Render's 750 free
+instance-hours/workspace/month and idle spin-down, Neon's 100 CU-hours/project/month,
+1 GB storage and 5 GB public egress, and Brevo's 300 emails/day without rollover.
+Use the existing free service hostname; do not buy a domain, add Redis, keepalive
+jobs, paid storage, SMS or automatic upgrades. Exhaustion may suspend service.
+Those account plans have not been independently inspected in this pass, so a
+project-wide bill or continuous availability guarantee is not established.
 
-Rollback: set `CBDS_AGENT_ENABLED=0` and restart the service. This removes widget
-markup/assets from new pages and rejects agent API requests, clears process-local
-chats and leaves screenings/reports intact. Revoke the provider credential if
-necessary. No schema rollback is required. A code rollback can use the previous
-approved revision without modifying production user records.
+## Reproduction and maintenance
 
-## Verification evidence and remaining limits
+`py scripts/verify_agent.py all` runs isolated SQLite and Chromium checks without
+loading `.env` or calling providers. Additional pytest filters can be appended.
+After explicit Free-plan confirmation, synthetic live checks use:
 
-See [AGENT-VERIFICATION.md](AGENT-VERIFICATION.md) for actual runs, remediations,
-measurements and the production-readiness decision. CI is prepared but has not run
-on GitHub because no commit or push was authorized. The attack surface was reviewed
-against [OWASP's LLM application guidance](https://owasp.org/projects/top-10-for-large-language-model-applications).
-Tests are evidence for their evaluated scope, not a guarantee of clinical safety,
-perfect privacy filtering or universal prompt-injection resistance.
+```powershell
+$env:CBDS_AGENT_LIVE_TEST='1'
+$env:CBDS_AGENT_FREE_TIER_CONFIRMED='1'
+py -m pytest tests/test_agent_live.py -m live_agent -q -s
+```
+
+No live test reads production screening rows. `CBDS_AGENT_LIVE_CASES` can select
+comma-separated failed case IDs and preserve previously successful artifacts.
+Optional `CBDS_AGENT_COMPARE_BASELINE=1` measures one educational query against
+read-only revision `0e30db0`; this consumes additional free quota, so normally omit it.
+
+Knowledge changes require source review, version/hash updates, retrieval checks
+and a process restart. The cache intentionally uses a single reviewed release.
+Logs contain aggregate timing/tool/token counts, never questions, findings,
+credentials or provider exception bodies. Provider debugging must not log headers.

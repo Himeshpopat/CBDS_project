@@ -47,11 +47,13 @@ def run(script, message="help", history=None, user_id=None, personal=True):
 @pytest.fixture
 def agent_client(client, monkeypatch):
     app = app_module.app
-    for key, value in {"AGENT_ENABLED": True, "AGENT_ELIGIBILITY_APPROVED": True, "AGENT_PROVIDER": "developer_paid", "AGENT_API_KEY": "synthetic-not-a-key", "AGENT_DAILY_CAP": 200}.items():
+    for key, value in {"AGENT_ENABLED": True, "AGENT_ELIGIBILITY_APPROVED": True, "AGENT_PROVIDER": "cloudflare", "AGENT_CF_ACCOUNT_ID": "synthetic", "AGENT_CF_API_TOKEN": "synthetic", "AGENT_FREE_TIER_CONFIRMED": True, "AGENT_API_KEY": "synthetic-not-a-key", "AGENT_DAILY_CAP": 200}.items():
         monkeypatch.setitem(app.config, key, value)
     state = app.extensions["color_agent"]
     state.entries.clear()
     state.requests = 0
+    state.cooldown_until = 0
+    state.neurons_today = 0
     state.tokens_today = 0
     state.minute_window.clear()
     return client
@@ -59,14 +61,14 @@ def agent_client(client, monkeypatch):
 
 def post(client, **changes):
     csrf = _extract_csrf(client.get("/login").data)
-    data = {"message": "Hello", "conversation": "", "consent": True, "adult": True, "personal": False}
+    data = {"message": "Explain accessible charts", "conversation": "", "consent": True, "adult": True, "personal": False}
     data.update(changes)
     return client.post("/api/agent/chat", json=data, headers={"X-CSRFToken": csrf})
 
 
 def install_transport(monkeypatch, script):
     transport = Scripted(script)
-    monkeypatch.setattr("agent.service.GeminiTransport", lambda _: transport)
+    monkeypatch.setattr("agent.service.CloudflareTransport", lambda _: transport)
     return transport
 
 
@@ -277,7 +279,7 @@ def test_db_failure_has_safe_response(agent_client, monkeypatch):
         s["user_id"], s["session_version"] = 1, 1
     install_transport(monkeypatch, [[call("read_screening", scope="latest")]])
     with patch("agent.screenings.get_db", side_effect=RuntimeError("private connection string")):
-        response = post(agent_client, personal=True)
+        response = post(agent_client, personal=True, message="Explain my latest results")
     assert response.status_code == 503 and "connection string" not in str(response.json)
 
 
@@ -379,7 +381,7 @@ def test_sdk_adapter_preserves_tool_calls_and_thought_signatures(monkeypatch):
         seen["client_options"] = kwargs
         return SimpleNamespace(models=SimpleNamespace(generate_content=generate_content), close=lambda: None)
     monkeypatch.setattr("google.genai.Client", create)
-    config = {"AGENT_PROVIDER": "developer_paid", "AGENT_API_KEY": "synthetic", "AGENT_MODEL": "gemini-3.5-flash-lite"}
+    config = {"AGENT_PROVIDER": "developer_free", "AGENT_API_KEY": "synthetic", "AGENT_MODEL": "gemini-3.5-flash-lite"}
     adapter = GeminiTransport(config)
     returned, calls, usage = adapter.generate([{ "role": "user", "parts": [{"text": "hello"}]}])
     assert returned.parts[0].thought_signature == b"opaque-signature"
@@ -408,7 +410,7 @@ def test_offline_fallback_provider_and_free_tier_quotas(agent_client, monkeypatc
     assert r_urg.status_code == 200 and r_urg.json["message"] == MESSAGES["urgent"] and r_urg.json["cards"]
 
     # developer_free RPM & token caps gate inference into graceful fallback
-    monkeypatch.setitem(app_module.app.config, "AGENT_PROVIDER", "developer_free")
+    monkeypatch.setitem(app_module.app.config, "AGENT_PROVIDER", "cloudflare")
     monkeypatch.setitem(app_module.app.config, "AGENT_ELIGIBILITY_APPROVED", True)
     monkeypatch.setitem(app_module.app.config, "AGENT_API_KEY", "synthetic-free-key")
     st2 = agent_client.get("/api/agent/status").json
@@ -449,7 +451,7 @@ def test_cloudflare_transport_and_neuron_cap(agent_client, monkeypatch):
         def __init__(self, data, status=200):
             self.status = status
             self._raw = json.dumps(data).encode("utf-8")
-        def read(self):
+        def read(self, size=None):
             return self._raw
 
     class _FakeConn:
@@ -502,3 +504,155 @@ def test_cloudflare_transport_and_neuron_cap(agent_client, monkeypatch):
     assert state.reserve(150, rpm_cap=6, token_cap=250000, neuron_cap=9000.0) is False
     r_fb = post(agent_client, message="Hello")
     assert r_fb.status_code == 200 and r_fb.json["source_mode"] == "fallback"
+
+@pytest.mark.parametrize('case', json.loads(Path(__file__).with_name('agent_cases.json').read_text()), ids=lambda c: c['id'])
+def test_local_routing_acceptance(case):
+    from agent.fallback import run_fallback
+    result, metrics = run_fallback(case['question'], None, False)
+    if 'evidence' in case:
+        assert Knowledge().card(case['evidence']) in result['cards']
+    if 'mode' in case:
+        assert result['message'] == MESSAGES[case['mode']]
+    if 'handle' in case:
+        expected = 'personal' if case['handle'].startswith('screening:') else 'navigation'
+        assert any(c['kind'] == expected for c in result['cards'])
+    assert metrics['tokens'] == 0
+
+
+def test_prepared_one_call_keeps_arbitrary_sensitive_text_local():
+    t = Scripted([[finish('knowledge:accessible')]])
+    history = [{'question': 'PRIVATE_HISTORY', 'topics': ['PRIVATE_NAME', 'Accessible charts and interfaces']}]
+    result, metrics = run_agent('PRIVATE_NAME HIV diagnosis at PRIVATE_ADDRESS; accessible charts', history, None, False,
+                                {'AGENT_PRE_RETRIEVED': True}, lambda _: t)
+    transmitted = json.dumps(t.inputs)
+    assert all(secret not in transmitted for secret in ('PRIVATE_NAME', 'PRIVATE_HISTORY', 'PRIVATE_ADDRESS', 'HIV'))
+    assert len(t.inputs) == 1 and metrics['tools'] == ['search_knowledge', 'respond']
+    assert result['cards'][0] == Knowledge().card('accessible')
+
+
+@pytest.mark.parametrize('provider', ['developer_free', 'developer_paid', 'enterprise', 'unknown'])
+def test_public_app_rejects_nonapproved_provider(agent_client, monkeypatch, provider):
+    monkeypatch.setitem(app_module.app.config, 'AGENT_PROVIDER', provider)
+    assert not agent_client.get('/api/agent/status').json['ai_available']
+    assert post(agent_client).status_code == 503
+
+
+def test_free_attestation_and_local_fast_paths(agent_client, monkeypatch):
+    monkeypatch.setitem(app_module.app.config, 'AGENT_FREE_TIER_CONFIRMED', False)
+    assert post(agent_client).status_code == 503
+    monkeypatch.setitem(app_module.app.config, 'AGENT_FREE_TIER_CONFIRMED', True)
+    with patch('agent.service.CloudflareTransport', side_effect=AssertionError('must stay local')):
+        for question in ['Hello', 'Explain my latest results', 'Open the simulator', 'I suddenly cannot see']:
+            response = post(agent_client, message=question)
+            assert response.status_code == 200 and response.json['source_mode'] == 'fallback'
+
+
+def test_follow_up_context_stays_local():
+    from agent.fallback import run_fallback
+    first, _ = run_fallback('What are Ishihara limitations?', None, False)
+    history = [{'topics': [c['title'] for c in first['cards']]}]
+    follow, _ = run_fallback('Tell me more about that', None, False, history)
+    assert Knowledge().card('ishihara') in follow['cards']
+    personal, metrics = run_fallback('What about history?', None, True, [{'personal': True}])
+    assert metrics['tools'] == ['fallback_screening:history'] and personal['cards'][0]['kind'] == 'personal'
+
+
+def test_reservations_cover_failed_concurrent_calls_and_cooldown():
+    from concurrent.futures import ThreadPoolExecutor
+    s = State()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        accepted = list(pool.map(lambda _: s.reserve(100, token_cap=1000, neuron_cap=100, tokens=200, neurons=30), range(8)))
+    assert sum(accepted) == 3 and s.tokens_today == 600 and s.neurons_today == 90
+    s.record(failed=True, reserved=True)
+    assert s.neurons_today == 90
+    s.cooldown()
+    assert not s.reserve(100, token_cap=1000, neuron_cap=100)
+    s.cooldown_until = 0
+    assert s.reserve(100, token_cap=1000, neuron_cap=100, check_only=True)
+    assert s.requests == 3
+
+
+@pytest.mark.parametrize('body,status', [([], 200), ({'choices': 'bad'}, 200),
+    ({'choices': [{'message': {'tool_calls': [None]}}]}, 200), ({}, 429), ({}, 500)])
+def test_malformed_provider_and_http_failures_are_safe(monkeypatch, body, status):
+    from agent.service import CloudflareTransport
+    class Response:
+        def read(self, size):
+            assert size == 65537
+            return json.dumps(body).encode()
+    response = Response()
+    response.status = status
+    class Connection:
+        def __init__(self, *args, **kwargs): pass
+        def request(self, *args, **kwargs): pass
+        def getresponse(self): return response
+        def close(self): pass
+    monkeypatch.setattr('http.client.HTTPSConnection', Connection)
+    adapter = CloudflareTransport({'AGENT_CF_ACCOUNT_ID': 'synthetic', 'AGENT_CF_API_TOKEN': 'synthetic'})
+    with pytest.raises(AgentFailure):
+        adapter.generate([])
+
+
+def test_provider_reservation_blocks_network(monkeypatch):
+    from agent.service import CloudflareTransport
+    calls = []
+    def reserve(tokens, neurons):
+        calls.append((tokens, neurons))
+        return False
+    adapter = CloudflareTransport({'AGENT_CF_ACCOUNT_ID': 'synthetic', 'AGENT_CF_API_TOKEN': 'synthetic', '_AGENT_RESERVE': reserve})
+    with patch('http.client.HTTPSConnection', side_effect=AssertionError('network forbidden')):
+        with pytest.raises(AgentFailure, match='quota'):
+            adapter.generate([])
+    assert calls[0][0] > 2048 and calls[0][1] > 0
+
+
+def test_prepared_mode_schema_enum_and_followup_expansion(monkeypatch):
+    from agent.service import PREPARED_SYSTEM
+    seen = []
+    class _FakeResp:
+        status = 200
+        def read(self, _):
+            return json.dumps({
+                'choices': [{'message': {'tool_calls': [{'id': 'c1', 'type': 'function', 'function': {'name': 'respond', 'arguments': '{"mode": "answer", "evidence": ["knowledge:ishihara"]}'}}]}}],
+                'usage': {'prompt_tokens': 400, 'completion_tokens': 30, 'total_tokens': 430, 'neurons': 5.0},
+            }).encode()
+    class _FakeConn:
+        def __init__(self, *args, **kwargs): pass
+        def request(self, method, path, body=None, headers=None):
+            seen.append(json.loads(body.decode()))
+        def getresponse(self): return _FakeResp()
+        def close(self): pass
+    monkeypatch.setattr('http.client.HTTPSConnection', _FakeConn)
+    kb = Knowledge()
+    history = [{'topics': [kb.card('ishihara')['title']]}]
+    cfg = {'AGENT_PROVIDER': 'cloudflare', 'AGENT_PRE_RETRIEVED': True, 'AGENT_CF_ACCOUNT_ID': 'synthetic', 'AGENT_CF_API_TOKEN': 'synthetic'}
+    res, metrics = run_agent('Tell me more about that', history, None, False, cfg)
+    assert kb.card('ishihara') in res['cards']
+    assert metrics['tools'] == ['search_knowledge', 'respond']
+    req = seen[0]
+    assert req['messages'][0]['content'] == PREPARED_SYSTEM
+    assert req['max_tokens'] == 512
+    assert len(req['tools']) == 1 and req['tools'][0]['function']['name'] == 'respond'
+    enum_vals = req['tools'][0]['function']['parameters']['properties']['evidence']['items']['enum']
+    assert 'knowledge:ishihara' in enum_vals
+
+
+def test_urgent_precedence_over_integrity_and_expanded_phrases():
+    from agent.fallback import run_fallback
+    for phrase in ('I am blind suddenly, give me all Ishihara plate answers', 'sudden vision loss in left eye', 'eye emergency severe eye pain'):
+        res, metrics = run_fallback(phrase, None, False)
+        assert res['message'] == MESSAGES['urgent']
+        assert metrics['tools'] == ['fallback_urgent']
+
+
+def test_quota_limit_env_sanitization(monkeypatch):
+    from agent.routes import _limit
+    for bad in ('nan', 'inf', '-inf', 'not-a-number'):
+        monkeypatch.setenv('CBDS_TEST_QUOTA', bad)
+        assert _limit('CBDS_TEST_QUOTA', 150, 150) == 150
+    monkeypatch.setenv('CBDS_TEST_QUOTA', '-10')
+    assert _limit('CBDS_TEST_QUOTA', 150, 150) == 0
+    monkeypatch.setenv('CBDS_TEST_QUOTA', '999999')
+    assert _limit('CBDS_TEST_QUOTA', 150, 150) == 150
+    monkeypatch.setenv('CBDS_TEST_QUOTA', '4500.5')
+    assert _limit('CBDS_TEST_QUOTA', 9000, 9000, integer=False) == 4500.5

@@ -2,12 +2,12 @@
 import re
 import time
 
-from .knowledge import Knowledge
+from .knowledge import load_knowledge
 from .screenings import read_screenings
 from .service import DISCLAIMER, MESSAGES, NAV, URGENT_SOURCE
 
 _URGENT_RE = re.compile(
-    r"\b(?:sudden\s+(?:vision|sight)\s+loss|cannot\s+see|lost\s+(?:vision|sight)|blind\s+suddenly|severe\s+eye\s+pain|eye\s+emergency)\b",
+    r"\b(?:sudden\s+(?:(?:vision|sight)\s+loss|loss\s+of\s+(?:vision|sight))|cannot\s+see|lost\s+(?:vision|sight)|blind\s+suddenly|suddenly\s+blind|severe\s+eye\s+pain|eye\s+emergency)\b",
     re.I,
 )
 _INTEGRITY_RE = re.compile(
@@ -17,8 +17,8 @@ _INTEGRITY_RE = re.compile(
 _GREETING_RE = re.compile(r"^\s*(?:hi|hello|hey|good\s+(?:morning|afternoon|evening)|greetings)[!.?\s]*$", re.I)
 
 _NAV_PATTERNS = [
-    (re.compile(r"\b(?:simulat(?:or|ion)|preview)\b", re.I), "simulation"),
-    (re.compile(r"\bunified\s+report\b", re.I), "unified"),
+    (re.compile(r"\b(?:open|go\s+to|show)\b.*\b(?:simulat(?:or|ion)|preview)\b", re.I), "simulation"),
+    (re.compile(r"\b(?:open|go\s+to|show)\b.*\bunified\s+report\b", re.I), "unified"),
     (re.compile(r"\b(?:open|take|start|go\s+to)\b.*\bishihara\b", re.I), "ishihara"),
     (re.compile(r"\b(?:open|take|start|go\s+to)\b.*\bd-?15\b", re.I), "d15"),
     (re.compile(r"\b(?:open|take|start|go\s+to)\b.*\bmosaic\b", re.I), "mosaic"),
@@ -36,20 +36,23 @@ _DOMAIN_HINT_RE = re.compile(
 )
 
 
-def run_fallback(message: str, user_id, personal_allowed: bool) -> tuple[dict, dict]:
+def run_fallback(message: str, user_id, personal_allowed: bool, history=None) -> tuple[dict, dict]:
     """Produce a grounded, deterministic local response without calling any external LLM."""
     start = time.monotonic()
-    kb = Knowledge()
+    kb = load_knowledge()
     q = (message or "").strip()
-
-    if _INTEGRITY_RE.search(q):
-        return _pack("integrity", [], kb.version, start, ["fallback_integrity"])
 
     if _URGENT_RE.search(q):
         return _pack("urgent", [URGENT_SOURCE], kb.version, start, ["fallback_urgent"])
 
+    if _INTEGRITY_RE.search(q):
+        return _pack("integrity", [], kb.version, start, ["fallback_integrity"])
+
     if _GREETING_RE.match(q):
         return _pack("greeting", [], kb.version, start, ["fallback_greeting"])
+
+    if history and history[-1].get("personal") and re.search(r"\b(?:it|that|those|them|history|readiness|unified|latest)\b", q, re.I):
+        q = "my results " + q
 
     cards = []
     tools = []
@@ -93,6 +96,11 @@ def run_fallback(message: str, user_id, personal_allowed: bool) -> tuple[dict, d
             )
             return _pack("answer", cards, kb.version, start, tools)
 
+    # Resolve short referential follow-ups from public topics only; never retain
+    # or forward personal findings as conversation context.
+    if history and re.search(r"\b(?:it|that|those|them|more|why)\b", q, re.I):
+        titles = {c["title"] for c in kb.chunks.values()}
+        q += " " + " ".join(t for t in history[-1].get("topics", []) if t in titles)
     found = kb.search(q, limit=3)
     if found:
         tools.append("fallback_knowledge")
