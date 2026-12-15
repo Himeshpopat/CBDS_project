@@ -305,6 +305,7 @@ def test_state_expiry_capacity_and_cancellation():
 
 
 def test_sdk_contract_without_network():
+    pytest.importorskip("google.genai")
     from google.genai import types
     from agent.service import declarations
     config = types.GenerateContentConfig(tools=[types.Tool(function_declarations=declarations())], automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True))
@@ -370,6 +371,7 @@ def test_multiple_workers_fail_closed(agent_client, monkeypatch):
 
 
 def test_sdk_adapter_preserves_tool_calls_and_thought_signatures(monkeypatch):
+    pytest.importorskip("google.genai")
     from google.genai import types
     from types import SimpleNamespace
     seen = {}
