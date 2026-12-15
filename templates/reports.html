@@ -63,6 +63,7 @@ downloadable PDF reports.{% endblock %}
     <div class="glass-panel reports-table-container">
         <h3>Test History</h3>
         {% if tests %}
+        <p class="table-scroll-hint">Swipe table horizontally to view all columns →</p>
         <div class="table-scroll">
             <table class="reports-table">
                 <thead>
@@ -95,7 +96,7 @@ downloadable PDF reports.{% endblock %}
                                 <form method="POST" action="{{ url_for('delete_report', report_id=t.id) }}"
                                     class="inline-confirm-form">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                    <input type="password" name="password" placeholder="Confirm password" required>
+                                    <input type="password" name="password" placeholder="Confirm password" aria-label="Password to confirm report deletion" required>
                                     <button type="submit" class="btn-danger-sm">Confirm</button>
                                     <button type="button" class="btn-cancel-sm cancel-delete-report"
                                         data-report-id="{{ t.id }}">Cancel</button>
@@ -131,9 +132,9 @@ downloadable PDF reports.{% endblock %}
     {% if tests %}
     <div class="charts-row">
         <div class="glass-panel chart-container">
-            <h3>Diagnosis Distribution</h3>
+            <h3>Screening Distribution</h3>
             <div class="chart-canvas-wrap">
-                <canvas id="pieChart" role="img" aria-label="Personal diagnosis distribution pie chart"></canvas>
+                <canvas id="pieChart" role="img" aria-label="Personal screening distribution pie chart"></canvas>
             </div>
         </div>
         <div class="glass-panel chart-container">
@@ -154,7 +155,7 @@ downloadable PDF reports.{% endblock %}
         </p>
         <form method="POST" action="{{ url_for('delete_account') }}" class="inline-confirm-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="password" name="password" placeholder="Enter password to confirm" required>
+            <input type="password" name="password" placeholder="Enter password to confirm" aria-label="Password to confirm account deletion" required>
             <button type="submit" class="btn-danger-sm">Delete My Account &amp; All Results</button>
         </form>
     </div>

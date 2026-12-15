@@ -139,7 +139,11 @@ function loadPlate(index) {
   const plate = PLATE_DATA[index];
   const plateImage = document.getElementById("plateImage");
   if (plateImage) {
-    plateImage.src = "/static/images/" + plate.image;
+    const nextPath = "/static/images/" + plate.image;
+    const curSrc = plateImage.getAttribute("src") || "";
+    if (curSrc.split("?")[0] !== nextPath) {
+      plateImage.src = nextPath;
+    }
     plateImage.alt =
       "Ishihara color vision screening plate " +
       (index + 1) +
@@ -181,12 +185,6 @@ function loadPlate(index) {
     if (index > 0) {
       answerInput.focus();
     }
-  }
-
-  // Preload next plate image so transitions feel instant
-  if (index + 1 < PLATE_DATA.length && PLATE_DATA[index + 1].image) {
-    const nextPreload = new Image();
-    nextPreload.src = "/static/images/" + PLATE_DATA[index + 1].image;
   }
 }
 

@@ -64,8 +64,8 @@ available. Public chat is limited to six requests/minute and thirty/hour/IP.
 Before **each outbound call**, a lock-protected reservation enforces at most six
 calls/minute, 150 calls/UTC day, 250,000 conservative token units and 9,000 neurons.
 Environment settings may lower but cannot raise those ceilings. Input UTF-8 bytes
-plus a 2,048-token safety allowance conservatively reserve usage; no refunds on
-failed calls. Actual completion output is capped at 256 tokens. This deliberately
+plus a 512-token output allowance conservatively reserve usage; no refunds on
+failed calls. Actual completion output is capped at 512 tokens. This deliberately
 reduces available daily calls below estimates based on average observed usage.
 
 No retries, account rotation, paid model switch or automatic purchase occurs.

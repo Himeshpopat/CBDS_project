@@ -334,5 +334,5 @@ remain pending.
 Reproduce local offline & Chromium verification with `pip install -r requirements-dev.txt`,
 `python -m playwright install chromium`,
 `npm install --no-save --package-lock=false axe-core@4.14.1`, then
-`py scripts/verify_agent.py all` (`181 passed` unit + `27 passed` Chromium E2E). Run live
+`py scripts/verify_agent.py all` (`189 passed` unit + `27 passed` Chromium E2E). Run live
 synthetic Cloudflare evaluation with `CBDS_AGENT_LIVE_TEST=1 CBDS_AGENT_FREE_TIER_CONFIRMED=1 py -m pytest tests/test_agent_live.py -m live_agent -v`.

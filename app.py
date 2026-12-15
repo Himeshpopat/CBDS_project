@@ -4,6 +4,7 @@ from datetime import timedelta
 import gzip as _gzip
 import http.client  # noqa: F401 - re-exported for backward compatibility
 import os
+import re
 import smtplib  # noqa: F401 - re-exported for backward compatibility
 import threading
 
@@ -234,7 +235,9 @@ def _set_security_headers(response):
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         else:
             response.headers["Cache-Control"] = "public, max-age=86400"
-    elif any(request.path.startswith(p) for p in SENSITIVE_PATH_PREFIXES):
+    elif any(request.path.startswith(p) for p in SENSITIVE_PATH_PREFIXES) or (
+        session.get("user_id") is not None and not request.path.startswith("/static/")
+    ):
         response.headers["Cache-Control"] = (
             "no-store, no-cache, must-revalidate, private"
         )
@@ -395,9 +398,31 @@ def favicon():
     )
 
 
+_SAFE_HOST_RE = re.compile(r"^[a-z0-9.-]+(?::\d{1,5})?$", re.I)
+
+
+def _canonical_base_url() -> str:
+    """Return validated canonical base URL, never reflecting untrusted Host headers."""
+    from config import PUBLIC_BASE_URL
+
+    if PUBLIC_BASE_URL:
+        return PUBLIC_BASE_URL
+    host = (request.host or "").strip()
+    hostname = host.split(":", 1)[0].lower()
+    allowed_hosts = {"localhost", "127.0.0.1"}
+    render_host = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip().lower()
+    if render_host:
+        allowed_hosts.add(render_host)
+    if host and _SAFE_HOST_RE.match(host) and hostname in allowed_hosts:
+        scheme = "https" if (IS_PRODUCTION or request.is_secure) else request.scheme
+        return f"{scheme}://{host}"
+    return "https://localhost"
+
+
 @app.route("/robots.txt")
 def robots_txt():
     """Provide crawl directives for search engines."""
+    base = _canonical_base_url()
     lines = [
         "User-agent: *",
         "Allow: /",
@@ -408,7 +433,7 @@ def robots_txt():
         "Disallow: /download-ishihara-report",
         "Disallow: /download-mosaic-report",
         "Disallow: /download-unified-report",
-        f"Sitemap: {request.url_root.rstrip('/')}/sitemap.xml",
+        f"Sitemap: {base}/sitemap.xml",
     ]
     return app.response_class("\n".join(lines) + "\n", mimetype="text/plain")
 
@@ -416,7 +441,9 @@ def robots_txt():
 @app.route("/sitemap.xml")
 def sitemap_xml():
     """Serve XML sitemap for public screening and info routes."""
-    base = request.url_root.rstrip("/")
+    from markupsafe import escape as xml_escape
+
+    base = str(xml_escape(_canonical_base_url()))
     public_paths = [
         "/",
         "/dashboard",

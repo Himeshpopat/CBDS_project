@@ -10,7 +10,7 @@
 {% endblock %}
 
 {% block content %}
-<section class="auth-card signup-hero" id="authFlow" data-mode="signup" data-has-error="{{ '1' if error else '0' }}">
+<section class="auth-card signup-hero" id="authFlow" data-mode="signup" data-has-error="{{ '1' if error else '0' }}" data-preserve-step3="{{ '1' if preserve_step3 else '0' }}">
     <h1 class="su-25">Create Account</h1>
     <p class="su-26">Join to save your testing analytics.</p>
 
@@ -104,12 +104,13 @@
     <div class="step-panel" id="step3">
         <form method="POST" action="{{ url_for('signup') }}" id="signupForm">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="name"     id="h_name">
-            <input type="hidden" name="username" id="h_username">
-            <input type="hidden" name="age"      id="h_age">
-            <input type="hidden" name="gender"   id="h_gender">
-            <input type="hidden" name="email"    id="h_email">
-            <input type="hidden" name="otp_token" id="h_token">
+            {% set fd = form_data | default({}) %}
+            <input type="hidden" name="name"     id="h_name" value="{{ fd.get('name', '') }}">
+            <input type="hidden" name="username" id="h_username" value="{{ fd.get('username', '') }}">
+            <input type="hidden" name="age"      id="h_age" value="{{ fd.get('age', '') }}">
+            <input type="hidden" name="gender"   id="h_gender" value="{{ fd.get('gender', '') }}">
+            <input type="hidden" name="email"    id="h_email" value="{{ fd.get('email', '') }}">
+            <input type="hidden" name="otp_token" id="h_token" value="{{ fd.get('otp_token', '') }}">
 
             <div class="form-group">
                 <label for="s3_pw">Create Password *</label>

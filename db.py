@@ -1,7 +1,7 @@
 """Database management supporting Neon PostgreSQL (Psycopg 3) and local SQLite fallback."""
 
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import json
 import sqlite3
 import sys
@@ -583,6 +583,13 @@ def save_test_result(
             ),
         ).fetchone()
         row_id = row["id"]
+
+        if not user_id:
+            cutoff_ts = (datetime.now(timezone.utc) - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+            conn.execute(
+                "DELETE FROM test_results WHERE user_id IS NULL AND id != %s AND timestamp < %s",
+                (row_id, cutoff_ts),
+            )
 
     if not user_id:
         session["guest_test_id"] = row_id

@@ -196,7 +196,7 @@ def test_short_viewport_controls_remain_usable(browser, enabled, width, height):
         p.click('#cv-agent-accept')
         p.fill('#cv-agent-input', 'Hello')
         p.click('#cv-agent-send')
-        expect(p.locator('#cv-agent-log')).to_contain_text('Hello.')
+        expect(p.locator('#cv-agent-log')).to_contain_text('Hello!')
         panel = p.locator('#cv-agent-panel').bounding_box()
         for selector in ['#cv-agent-clear', '#cv-agent-close', '#cv-agent-input', '#cv-agent-send']:
             b = p.locator(selector).bounding_box()

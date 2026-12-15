@@ -281,15 +281,18 @@ def _issue_otp(email: str, purpose: str, should_send: bool) -> tuple[bool, str, 
             code_hash = _otp_hmac(email, purpose, secrets.token_hex(16))
 
         expires_at = (now + timedelta(minutes=OTP_EXPIRY_MINUTES)).isoformat()
-        conn.execute(
+        row = conn.execute(
             "INSERT INTO otp_codes (email, purpose, code_hash, expires_at, attempts, used, created_at) "
-            "VALUES (%s, %s, %s, %s, 0, 0, %s)",
+            "VALUES (%s, %s, %s, %s, 0, 0, %s) RETURNING id",
             (email, purpose, code_hash, expires_at, now.isoformat()),
-        )
+        ).fetchone()
+        otp_id = row["id"]
 
     if should_send:
         ok_flag, err_msg = _dispatch_otp_email(email, otp_code)
         if not ok_flag:
+            with get_db() as conn:
+                conn.execute("DELETE FROM otp_codes WHERE id = %s", (otp_id,))
             return False, err_msg, 500
     return True, "", 200
 
@@ -328,13 +331,14 @@ def _verify_otp_code(
         if not (len(code) == 6 and code.isdigit()) or not hmac.compare_digest(
             expected_hash, row["code_hash"]
         ):
-            new_attempts = row["attempts"] + 1
-            exhausted = 1 if new_attempts >= OTP_MAX_ATTEMPTS else 0
-            conn.execute(
-                "UPDATE otp_codes SET attempts = %s, used = %s WHERE id = %s",
-                (new_attempts, exhausted, row["id"]),
-            )
-            if exhausted:
+            upd = conn.execute(
+                "UPDATE otp_codes "
+                "SET attempts = attempts + 1, "
+                "used = CASE WHEN attempts + 1 >= %s THEN 1 ELSE used END "
+                "WHERE id = %s AND used = 0 RETURNING attempts, used",
+                (OTP_MAX_ATTEMPTS, row["id"]),
+            ).fetchone()
+            if not upd or upd["used"] == 1:
                 return (
                     False,
                     None,
@@ -430,23 +434,30 @@ def _prune_login_attempts(conn, now: datetime, key: str = "", force: bool = Fals
 
 def _record_failed_ip_attempt(conn, ip_addr: str, now: datetime) -> None:
     _prune_login_attempts(conn, now, key=_active_database_url() or _resolve_db_path())
-    row = conn.execute(
-        "SELECT failed_count FROM login_attempts WHERE ip = %s", (ip_addr,)
-    ).fetchone()
-    new_count = (row["failed_count"] if row else 0) + 1
-    locked_until = None
-    if new_count >= LOGIN_MAX_FAILS_LOCKOUT * 2:
-        locked_until = (now + timedelta(seconds=LOGIN_LOCKOUT_SECONDS * 2)).isoformat()
-    elif new_count >= LOGIN_MAX_FAILS_LOCKOUT:
-        locked_until = (now + timedelta(seconds=LOGIN_LOCKOUT_SECONDS)).isoformat()
+    now_iso = now.isoformat()
+    lock_1 = (now + timedelta(seconds=LOGIN_LOCKOUT_SECONDS)).isoformat()
+    lock_2 = (now + timedelta(seconds=LOGIN_LOCKOUT_SECONDS * 2)).isoformat()
+    first_lock = lock_1 if LOGIN_MAX_FAILS_LOCKOUT <= 1 else None
     conn.execute(
         """
         INSERT INTO login_attempts (ip, failed_count, locked_until, last_attempt_at)
-        VALUES (%s, %s, %s, %s)
+        VALUES (%s, 1, %s, %s)
         ON CONFLICT(ip) DO UPDATE SET
-            failed_count = excluded.failed_count,
-            locked_until = excluded.locked_until,
+            failed_count = login_attempts.failed_count + 1,
+            locked_until = CASE
+                WHEN login_attempts.failed_count + 1 >= %s THEN %s
+                WHEN login_attempts.failed_count + 1 >= %s THEN %s
+                ELSE login_attempts.locked_until
+            END,
             last_attempt_at = excluded.last_attempt_at
         """,
-        (ip_addr, new_count, locked_until, now.isoformat()),
+        (
+            ip_addr,
+            first_lock,
+            now_iso,
+            LOGIN_MAX_FAILS_LOCKOUT * 2,
+            lock_2,
+            LOGIN_MAX_FAILS_LOCKOUT,
+            lock_1,
+        ),
     )

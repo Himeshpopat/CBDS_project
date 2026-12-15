@@ -5,7 +5,7 @@
   const el = id => document.getElementById('cv-agent-' + id);
   const panel = el('panel'), launch = el('launch'), log = el('log'), input = el('input');
   const empty = el('empty'), pauseBox = el('pause-box'), privacy = el('privacy'), form = el('form');
-  const sub = el('subtitle'), welcome = el('welcome'), storeKey = 'cbds_agent_welcome_dismissed';
+  const sub = el('subtitle'), welcome = el('welcome'), storeKey = 'cbds_w';
   let conversation = '', busy = false, consented = false, controller = null, generation = 0, thinkingEl = null, welcomeTimer = null;
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('cbds-assistant-clear') : null;
   const permissions = ['adult', 'consent', 'personal'];
@@ -48,6 +48,10 @@
     return payload;
   }
 
+  function setPaused(p) {
+    [input, el('send'), el('accept')].forEach(n => { if (n) n.disabled = p; });
+  }
+
   function toggle(open) {
     if (open) hideWelcome(true);
     panel.hidden = !open;
@@ -59,8 +63,9 @@
       api('status').then(s => {
         if (s.binding !== root.dataset.binding) { resetVisible(); status('Session changed. Refresh to continue.', 'error'); return; }
         pauseBox.hidden = el('end').hidden = el('end-note').hidden = !s.paused;
-        if (sub) sub.textContent = s.paused ? 'Paused during active screening' : s.mode === 'fallback' ? 'Offline local fallback active' : s.available ? 'Verified screening guidance' : 'Not configured';
-        status(s.paused ? 'Assistant paused while a screening is unfinished.' : s.mode === 'fallback' ? 'Offline local fallback active (no external AI).' : s.available ? '' : 'Assistant is not configured for this deployment.');
+        setPaused(!!s.paused);
+        if (sub) sub.textContent = s.paused ? 'Paused during screening' : s.mode === 'fallback' ? 'Offline fallback active' : s.available ? 'Verified screening guidance' : 'Not configured';
+        status(s.paused ? 'Assistant paused during screening.' : s.mode === 'fallback' ? 'Offline fallback active.' : s.available ? '' : 'Assistant not configured.');
       }).catch(e => status(e.message, 'error'));
     } else launch.focus();
   }
@@ -129,7 +134,7 @@
     box.scrollIntoView({ block: 'nearest' });
   }
 
-  function setBusy(value) { busy = value; el('send').disabled = value; input.disabled = value; form.setAttribute('aria-busy', String(value)); }
+  function setBusy(v) { busy = v; el('send').disabled = v; input.disabled = v; form.setAttribute('aria-busy', String(v)); }
 
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
@@ -150,7 +155,7 @@
     setBusy(true); status('');
     turn('You', text); showThinking(); input.value = '';
     try {
-      const result = await api('chat', { message: text, conversation, adult: true, consent: true, personal: el('personal').checked }, active.signal);
+      const result = await api('chat', { message: text, conversation, adult: true, consent: true, personal: el('personal').checked, page: location.pathname }, active.signal);
       if (epoch !== generation) return;
       conversation = result.conversation; render(result); status('');
     } catch (err) {
@@ -174,7 +179,7 @@
   }
 
   el('clear').addEventListener('click', () => { clear(); el('adult').focus(); });
-  if (channel) channel.onmessage = () => { resetVisible(); status('Chat cleared in another tab.'); };
+  if (channel) channel.onmessage = () => { resetVisible(); status('Cleared in another tab.'); };
   document.querySelectorAll('form[action="/logout"], form[action="/account/delete"]').forEach(f => f.addEventListener('submit', () => { resetVisible(); channel?.postMessage('clear'); }));
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && !panel.hidden) api('status').then(s => {
@@ -183,7 +188,13 @@
   });
   permissions.forEach(id => el(id).addEventListener('change', () => { if (!el(id).checked && consented) clear(); }));
   el('end').addEventListener('click', async () => {
-    try { await api('end-screening', { end_screening: true }); pauseBox.hidden = el('end').hidden = el('end-note').hidden = true; status('Screening ended. Reload to restart.'); }
+    try {
+      await api('end-screening', { end_screening: true });
+      pauseBox.hidden = el('end').hidden = el('end-note').hidden = true;
+      setPaused(false);
+      if (sub) sub.textContent = 'Verified screening guidance';
+      status('Screening ended. Reload page.');
+    }
     catch (e) { status(e.message, 'error'); }
   });
   window.addEventListener('pageshow', e => { if (e.persisted) clear(); });

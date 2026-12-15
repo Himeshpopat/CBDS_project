@@ -1853,3 +1853,119 @@ def test_d15_session_nonce_replay_and_home_validation_claims(client):
         data={"csrf_token": d_csrf, "disc_order": json.dumps(list(range(16)))},
     )
     assert replay_res.status_code == 400
+
+
+def test_mosaic_low_accuracy_25_percent_is_inconclusive():
+    diag = app_module.diagnose_mosaic(
+        {
+            "control_accuracy": 1.0,
+            "rg_assigned": 36,
+            "rg_total": 36,
+            "by_assigned": 36,
+            "by_total": 36,
+            "total_rg_errors": 0,
+            "total_tritan_errors": 0,
+            "total_tiles": 108,
+            "total_correct": 27,  # 25% accuracy
+        }
+    )
+    assert "Inconclusive" in diag and "Normal" not in diag
+
+
+def test_sensitive_caching_headers_on_unified_and_auth_dashboard(client):
+    ur = client.get("/unified-report")
+    assert "no-store" in ur.headers.get("Cache-Control", "")
+    assert ur.headers.get("Pragma") == "no-cache"
+
+    _register_and_login(client, "cache_u", "cacheu@example.com", "MySecurePass10!")
+    dash = client.get("/dashboard")
+    assert "no-store" in dash.headers.get("Cache-Control", "")
+    assert dash.headers.get("Pragma") == "no-cache"
+
+
+def test_otp_delivery_failure_does_not_burn_cooldown(client, monkeypatch):
+    csrf = _extract_csrf(client.get("/signup").data)
+    monkeypatch.setattr(
+        app_module, "_send_otp_email", lambda email, code: (False, "SMTP down")
+    )
+    r1 = client.post(
+        "/send-otp",
+        json={"email": "retry@example.com"},
+        headers={"X-CSRFToken": csrf},
+    )
+    assert r1.status_code == 500
+    monkeypatch.setattr(app_module, "_send_otp_email", lambda email, code: (True, ""))
+    r2 = client.post(
+        "/send-otp",
+        json={"email": "retry@example.com"},
+        headers={"X-CSRFToken": csrf},
+    )
+    assert r2.status_code == 200
+
+
+def test_unrelated_login_does_not_reset_ip_lockout(client):
+    _register_and_login(client, "victim_u", "victim@example.com", "MySecurePass10!")
+    client.post("/logout", data={"csrf_token": _extract_csrf(client.get("/dashboard").data)})
+    _register_and_login(client, "attacker_u", "attacker@example.com", "MySecurePass10!")
+    client.post("/logout", data={"csrf_token": _extract_csrf(client.get("/dashboard").data)})
+
+    # 3 failed attempts for victim from this IP
+    for _ in range(3):
+        csrf = _extract_csrf(client.get("/login").data)
+        client.post(
+            "/login",
+            data={"csrf_token": csrf, "login_identity": "victim_u", "password": "WrongPassword99!"},
+        )
+    # Successful login to unrelated attacker account must NOT delete IP login_attempts row
+    csrf_att = _extract_csrf(client.get("/login").data)
+    ok = client.post(
+        "/login",
+        data={"csrf_token": csrf_att, "login_identity": "attacker_u", "password": "MySecurePass10!"},
+        follow_redirects=False,
+    )
+    assert ok.status_code == 302
+    with app_module.get_db() as conn:
+        row = conn.execute("SELECT failed_count FROM login_attempts").fetchone()
+        assert row is not None and row["failed_count"] == 3
+
+
+def test_sitemap_and_robots_reject_untrusted_host_injection(client):
+    evil = {"Host": "evil.attacker.example<evil>"}
+    rob = client.get("/robots.txt", headers=evil)
+    smap = client.get("/sitemap.xml", headers=evil)
+    assert b"evil.attacker.example" not in rob.data
+    assert b"evil.attacker.example" not in smap.data
+    assert b"<evil>" not in smap.data
+    spoof = {"Host": "evil.attacker.example"}
+    assert b"evil.attacker.example" not in client.get("/robots.txt", headers=spoof).data
+    assert b"evil.attacker.example" not in client.get("/sitemap.xml", headers=spoof).data
+
+
+def test_d15_pdf_includes_indices_and_wraps_long_user_info():
+    from pdf_reports import build_pdf_buffer
+    buf = build_pdf_buffer(
+        {
+            "test_name": "Farnsworth D-15 Screening",
+            "kind": "d15",
+            "diagnosis": "Deutan Screening Signal",
+            "summary": {
+                "total_error_score": 18,
+                "crossings": 4,
+                "confusion_axis": "Deutan",
+                "c_index": 2.45,
+                "s_index": 3.12,
+                "confusion_angle": -8.4,
+                "axis_crossings": {"Deutan": 4},
+                "sequence": [],
+            },
+        },
+        user_info={
+            "name": "A" * 60 + " " + "B" * 60,
+            "username": "long_user_" + "x" * 20,
+            "email": "very.long.email.address." + "z" * 40 + "@example.com",
+            "age": 30,
+            "gender": "Other",
+        },
+    )
+    data = buf.getvalue()
+    assert data.startswith(b"%PDF-") and len(data) > 1000

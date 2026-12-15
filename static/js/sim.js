@@ -91,6 +91,7 @@
     let outCtx = null;
     let outImageData = null;
     let rafPending = false;
+    let simRenderGen = 0;
 
     function revokeSimUrl() {
       if (currentSimUrl) {
@@ -178,9 +179,10 @@
         dst[i + 3] = src[i + 3];
       }
 
+      const myGen = ++simRenderGen;
       outCtx.putImageData(outImageData, 0, 0);
       outCanvas.toBlob(function (blob) {
-        if (!blob) return;
+        if (myGen !== simRenderGen || !blob) return;
         revokeSimUrl();
         currentSimUrl = URL.createObjectURL(blob);
         simulated.src = currentSimUrl;
@@ -234,33 +236,72 @@
     }
 
     if (simSelectWrap && simSelectBtn && simSelectMenu) {
+      const opts = Array.from(simSelectMenu.querySelectorAll(".sim-select-option"));
+      opts.forEach(function (opt) { opt.setAttribute("tabindex", "-1"); });
+
+      function closeMenu(refocus) {
+        simSelectWrap.classList.remove("is-open");
+        simSelectBtn.setAttribute("aria-expanded", "false");
+        if (refocus) simSelectBtn.focus();
+      }
+
+      function openMenu(focusIdx) {
+        simSelectWrap.classList.add("is-open");
+        simSelectBtn.setAttribute("aria-expanded", "true");
+        const idx = typeof focusIdx === "number" ? focusIdx : Math.max(0, opts.findIndex(function (o) { return o.classList.contains("is-selected"); }));
+        if (opts[idx]) opts[idx].focus();
+      }
+
       simSelectBtn.addEventListener("click", function (e) {
         e.stopPropagation();
-        const isOpen = simSelectWrap.classList.toggle("is-open");
-        simSelectBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        if (simSelectWrap.classList.contains("is-open")) closeMenu(false);
+        else openMenu();
       });
 
-      simSelectMenu.querySelectorAll(".sim-select-option").forEach(function (opt) {
+      simSelectBtn.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openMenu();
+        }
+      });
+
+      opts.forEach(function (opt, idx) {
         opt.addEventListener("click", function () {
           setVisionSelection(opt.dataset.value || "normal");
-          simSelectWrap.classList.remove("is-open");
-          simSelectBtn.setAttribute("aria-expanded", "false");
+          closeMenu(true);
           applySimulation();
+        });
+        opt.addEventListener("keydown", function (e) {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            opts[(idx + 1) % opts.length].focus();
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            opts[(idx - 1 + opts.length) % opts.length].focus();
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            opts[0].focus();
+          } else if (e.key === "End") {
+            e.preventDefault();
+            opts[opts.length - 1].focus();
+          } else if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setVisionSelection(opt.dataset.value || "normal");
+            closeMenu(true);
+            applySimulation();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            closeMenu(true);
+          }
         });
       });
 
       document.addEventListener("click", function (e) {
-        if (!simSelectWrap.contains(e.target)) {
-          simSelectWrap.classList.remove("is-open");
-          simSelectBtn.setAttribute("aria-expanded", "false");
-        }
+        if (!simSelectWrap.contains(e.target)) closeMenu(false);
       });
 
       document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape") {
-          simSelectWrap.classList.remove("is-open");
-          simSelectBtn.setAttribute("aria-expanded", "false");
-        }
+        if (e.key === "Escape" && simSelectWrap.classList.contains("is-open")) closeMenu(true);
       });
     }
 

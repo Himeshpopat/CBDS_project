@@ -928,6 +928,12 @@ def diagnose_mosaic(summary: dict) -> str:
         return "Significant Blue-Yellow Screening Signal (Tritan Axis)"
     if trit_rate >= 0.15:
         return "Mild Blue-Yellow Screening Signal"
+
+    overall_acc = summary.get("overall_accuracy")
+    if overall_acc is None and "total_correct" in summary and total_tiles > 0:
+        overall_acc = summary["total_correct"] / total_tiles
+    if overall_acc is not None and overall_acc < 0.75:
+        return "Test Inconclusive (Low Overall Grouping Accuracy — Please Retest)"
     return "Normal Color Vision"
 
 

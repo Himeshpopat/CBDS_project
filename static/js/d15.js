@@ -107,7 +107,7 @@
       disc.className = "anchor-disc";
       disc.style.background = cap.hex;
       disc.setAttribute("role", "img");
-      disc.setAttribute("aria-label", lbl + " anchor cap: " + cap.label);
+      disc.setAttribute("aria-label", lbl + " reference disc");
       const label = document.createElement("div");
       label.className = "anchor-label";
       label.textContent = lbl;
@@ -134,7 +134,7 @@
       disc.setAttribute("aria-pressed", isSelected ? "true" : "false");
       disc.setAttribute(
         "aria-label",
-        "Position " + (idx + 1) + " of " + order.length + ": " + cap.label + " disc" +
+        "Position " + (idx + 1) + " of " + order.length + ": movable color disc" +
           (isSelected ? ", selected for moving" : "")
       );
 
@@ -144,7 +144,7 @@
           if (touchSel === idx && idx > 0) {
             touchSel = idx - 1;
             moveDisc(idx, idx - 1, idx - 1);
-            announce("Moved " + cap.label + " disc to position " + idx + " of " + order.length + ".");
+            announce("Moved disc to position " + idx + " of " + order.length + ".");
           } else if (idx > 0) {
             const prevBtn = row.querySelector('.disc[data-idx="' + (idx - 1) + '"]');
             if (prevBtn) prevBtn.focus();
@@ -154,7 +154,7 @@
           if (touchSel === idx && idx < order.length - 1) {
             touchSel = idx + 1;
             moveDisc(idx, idx + 1, idx + 1);
-            announce("Moved " + cap.label + " disc to position " + (idx + 2) + " of " + order.length + ".");
+            announce("Moved disc to position " + (idx + 2) + " of " + order.length + ".");
           } else if (idx < order.length - 1) {
             const nextBtn = row.querySelector('.disc[data-idx="' + (idx + 1) + '"]');
             if (nextBtn) nextBtn.focus();
@@ -164,7 +164,7 @@
           if (touchSel === idx && idx > 0) {
             touchSel = 0;
             moveDisc(idx, 0, 0);
-            announce("Moved " + cap.label + " disc to position 1 of " + order.length + ".");
+            announce("Moved disc to position 1 of " + order.length + ".");
           } else {
             const firstBtn = row.querySelector('.disc[data-idx="0"]');
             if (firstBtn) firstBtn.focus();
@@ -175,7 +175,7 @@
           if (touchSel === idx && idx < last) {
             touchSel = last;
             moveDisc(idx, last, last);
-            announce("Moved " + cap.label + " disc to position " + order.length + " of " + order.length + ".");
+            announce("Moved disc to position " + order.length + " of " + order.length + ".");
           } else {
             const lastBtn = row.querySelector('.disc[data-idx="' + last + '"]');
             if (lastBtn) lastBtn.focus();
@@ -192,7 +192,7 @@
           if (touchSel === null) {
             touchSel = idx;
             render(idx);
-            announce("Selected " + cap.label + " disc at position " + (idx + 1) + ". Use Arrow keys to move or Escape to cancel.");
+            announce("Selected disc at position " + (idx + 1) + ". Use Arrow keys to move or Escape to cancel.");
           } else if (touchSel === idx) {
             touchSel = null;
             render(idx);
@@ -311,12 +311,8 @@
 
     const hint = document.getElementById("hint");
     if (hint) {
-      const correct = order.every(function (id, i) {
-        return id === i + 1;
-      });
-      hint.textContent = correct
-        ? "✓ Looks great! Click Submit when ready."
-        : "Drag any disc left or right to reorder (or tap/use Tab, Enter, and Arrow keys).";
+      hint.textContent =
+        "Drag any disc left or right to reorder (or tap/use Tab, Enter, and Arrow keys).";
     }
   }
 

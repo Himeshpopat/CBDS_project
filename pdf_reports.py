@@ -184,13 +184,13 @@ def build_pdf_buffer(report: dict, user_info: dict | None = None) -> io.BytesIO:
             patient_data = [
                 [
                     "Full Name",
-                    str(user_info["name"] or "-"),
+                    Paragraph(_escape_pdf_text(str(user_info["name"] or "-")), advisory_style),
                     "Username",
-                    str(user_info["username"] or "-"),
+                    Paragraph(_escape_pdf_text(str(user_info["username"] or "-")), advisory_style),
                 ],
                 [
                     "Email",
-                    str(user_info["email"] or "-"),
+                    Paragraph(_escape_pdf_text(str(user_info["email"] or "-")), advisory_style),
                     "Age / Gender",
                     f"{user_info['age'] if user_info['age'] else '-'} / {user_info['gender'] or '-'}",
                 ],
@@ -323,6 +323,9 @@ def build_pdf_buffer(report: dict, user_info: dict | None = None) -> io.BytesIO:
             ["Total Error Score (0 = perfect)", str(summary.get("total_error_score", 0))],
             ["Total Confusion Axis Crossings", str(summary.get("crossings", 0))],
             ["Detected Confusion Axis", str(summary.get("confusion_axis") or "None")],
+            ["C-Index (Confusion Severity)", str(summary.get("c_index", "-"))],
+            ["S-Index (Selectivity / Scatter)", str(summary.get("s_index", "-"))],
+            ["Confusion Angle (deg)", str(summary.get("confusion_angle", "-"))],
         ]
         for axis_name, cnt in summary.get("axis_crossings", {}).items():
             score_data.append([f"{axis_name} Axis Crossings", str(cnt)])
@@ -501,7 +504,7 @@ def build_pdf_buffer(report: dict, user_info: dict | None = None) -> io.BytesIO:
         mods = prof.get("modalities", {})
         if mods:
             story.append(Paragraph("MODALITY BREAKDOWN (LATEST PER TEST)", heading_style))
-            m_data = [["Test Modality", "Score", "Axis / Finding", "Display Check", "Screened On"]]
+            m_data = [["Test Modality", "Score", "Screening Finding", "Display Check", "Screened On"]]
             for key in ("ishihara", "d15", "mosaic"):
                 m = mods.get(key)
                 if not m:

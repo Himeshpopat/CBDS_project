@@ -109,18 +109,6 @@ def register_screening_routes(app, limiter) -> None:
     def dashboard():
         user_id = session.get("user_id")
         user_history = []
-
-        raw_auto = session.pop("auto_download", None)
-        auto_download_url = None
-        if isinstance(raw_auto, dict):
-            ep = raw_auto.get("endpoint")
-            rid = raw_auto.get("id")
-            if ep in ALLOWED_DOWNLOAD_ENDPOINTS:
-                if rid is not None and isinstance(rid, int) and not isinstance(rid, bool):
-                    auto_download_url = url_for(ep, id=rid)
-                elif rid is None:
-                    auto_download_url = url_for(ep)
-
         if user_id:
             with get_db() as conn:
                 rows = conn.execute(
@@ -133,7 +121,6 @@ def register_screening_routes(app, limiter) -> None:
         return render_template(
             "dashboard.html",
             user_history=user_history,
-            auto_download=auto_download_url,
         )
 
     @app.route("/about")
@@ -190,7 +177,8 @@ def register_screening_routes(app, limiter) -> None:
 
     @app.route("/unified-report")
     def unified_report():
-        tests = _get_user_or_guest_tests()
+        user_id = session.get("user_id")
+        tests = _get_latest_modality_rows(user_id) if user_id else _get_user_or_guest_tests()
         profile = build_unified_profile(tests)
         return render_template("unified_report.html", profile=profile)
 
@@ -585,8 +573,17 @@ def register_screening_routes(app, limiter) -> None:
         if seen_plate_ids != expected_set:
             return "Incomplete Mosaic round set.", 400
         if total_assigned_all == 0:
-            # Nothing was grouped in any round: reject so no result or global stat is created.
-            return "Mosaic submission contains no assigned tiles.", 400
+            # Nothing was grouped in any round: reject cleanly with recovery link.
+            return (
+                '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+                "<title>Mosaic Validation</title></head>"
+                '<body style="font-family:sans-serif;background:#0f2027;color:#fff;padding:2rem">'
+                "<h1>No Tiles Assigned</h1>"
+                "<p>Please assign at least one tile before submitting your Mosaic screening.</p>"
+                f'<p><a href="{url_for("mosaic")}" style="color:#7dd3fc">Return to Mosaic Test</a></p>'
+                "</body></html>",
+                400,
+            )
         session.pop("mosaic_expected_ids", None)
 
         ctrl_acc = (control_correct / control_tiles) if control_tiles else 1.0
@@ -594,6 +591,7 @@ def register_screening_routes(app, limiter) -> None:
         summary = {
             "total_tiles": total_tiles,
             "total_correct": total_correct,
+            "overall_accuracy": round(total_correct / max(1, total_tiles), 4),
             "total_rg_errors": total_rg_errors,
             "total_tritan_errors": total_tritan_errors,
             "control_accuracy": round(ctrl_acc, 3),
@@ -769,7 +767,7 @@ def register_screening_routes(app, limiter) -> None:
     @limiter.limit("20 per minute; 100 per hour")
     def download_unified_report():
         user_id = session.get("user_id")
-        tests = get_all_test_results(user_id) if user_id else _get_user_or_guest_tests()
+        tests = _get_latest_modality_rows(user_id) if user_id else _get_user_or_guest_tests()
         profile = build_unified_profile(tests)
         if not profile.get("has_data"):
             return redirect(url_for("reports"))

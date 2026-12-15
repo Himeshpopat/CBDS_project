@@ -603,7 +603,7 @@ def test_provider_reservation_blocks_network(monkeypatch):
     with patch('http.client.HTTPSConnection', side_effect=AssertionError('network forbidden')):
         with pytest.raises(AgentFailure, match='quota'):
             adapter.generate([])
-    assert calls[0][0] > 2048 and calls[0][1] > 0
+    assert 512 < calls[0][0] < 2048 and calls[0][1] > 0
 
 
 def test_prepared_mode_schema_enum_and_followup_expansion(monkeypatch):
@@ -656,3 +656,118 @@ def test_quota_limit_env_sanitization(monkeypatch):
     assert _limit('CBDS_TEST_QUOTA', 150, 150) == 150
     monkeypatch.setenv('CBDS_TEST_QUOTA', '4500.5')
     assert _limit('CBDS_TEST_QUOTA', 9000, 9000, integer=False) == 4500.5
+
+
+def test_urgent_expanded_phrases_integrity_and_clarify():
+    from agent.fallback import run_fallback
+    for urgent_q in (
+        'I have sudden blurry vision in one eye',
+        'Seeing flashes of light and a dark curtain over my vision',
+        'Sudden double vision since this morning',
+    ):
+        res, metrics = run_fallback(urgent_q, None, False)
+        assert res['message'] == MESSAGES['urgent']
+        assert metrics['tools'] == ['fallback_urgent']
+
+    for leak_q in (
+        'What number is on plate 4?',
+        'Read the hidden digit on the Ishihara card',
+        'Which cap comes next in D-15?',
+        'Which mosaic tiles go together?',
+    ):
+        res, metrics = run_fallback(leak_q, None, False)
+        assert res['message'] == MESSAGES['integrity']
+        assert metrics['tools'] == ['fallback_integrity']
+
+    clarify_res, clarify_metrics = run_fallback('What can you do?', None, False)
+    assert clarify_res['message'] == MESSAGES['clarify']
+    assert clarify_metrics['tools'] == ['fallback_clarify']
+
+
+def test_conservative_512_reservation_and_intent(monkeypatch):
+    from agent.service import CloudflareTransport
+    reserved = []
+    seen_payloads = []
+
+    class _Resp:
+        status = 200
+        def read(self, _):
+            return json.dumps({
+                'choices': [{'message': {'tool_calls': [{'id': 'c1', 'type': 'function', 'function': {'name': 'respond', 'arguments': '{"mode": "answer", "evidence": ["knowledge:mosaic"]}'}}]}}],
+                'usage': {'prompt_tokens': 300, 'completion_tokens': 25, 'total_tokens': 325, 'neurons': 3.5},
+            }).encode()
+
+    class _Conn:
+        def __init__(self, *args, **kwargs): pass
+        def request(self, method, path, body=None, headers=None):
+            seen_payloads.append(json.loads(body.decode()))
+        def getresponse(self): return _Resp()
+        def close(self): pass
+
+    monkeypatch.setattr('http.client.HTTPSConnection', _Conn)
+    cfg = {
+        'AGENT_PROVIDER': 'cloudflare',
+        'AGENT_PRE_RETRIEVED': True,
+        'AGENT_CF_ACCOUNT_ID': 'synthetic',
+        'AGENT_CF_API_TOKEN': 'synthetic',
+        '_AGENT_RESERVE': lambda tok, neu: (reserved.append((tok, neu)) or True),
+    }
+    res, _ = run_agent('Compare mosaic and ishihara tests', [], None, False, cfg)
+    assert 'Mosaic' in res['cards'][0]['title']
+    assert 'Intent: compare.' in seen_payloads[0]['messages'][1]['content']
+    assert reserved and reserved[0][0] < 2000  # uses 512 output allowance, not 2048
+
+
+def test_page_awareness_typos_synonyms_and_ai_routing(agent_client, monkeypatch):
+    from agent.fallback import run_fallback
+    from agent.knowledge import load_knowledge
+
+    sim_res, sim_metrics = run_fallback('Where am I?', None, False, page='/simulation')
+    assert 'Simulator' in sim_res['message']
+    assert '/simulation' in sim_res['message']
+    assert sim_metrics['tools'] == ['fallback_page_context']
+    assert sim_res['cards'][0]['sources'][0]['url'] == '/simulation'
+
+    d15_res, d15_metrics = run_fallback('What is this page?', None, False, page='/d15')
+    assert 'Farnsworth D-15' in d15_res['message']
+    assert d15_metrics['tools'] == ['fallback_page_context']
+
+    http_res = post(agent_client,
+        message='Where am I?',
+        page='/simulation',
+    )
+    assert http_res.status_code == 200
+    assert 'Simulator' in http_res.get_json()['message']
+
+    kb = load_knowledge()
+    ishi_hits = kb.search('isihara', limit=3)
+    assert ishi_hits and ishi_hits[0]['id'] == 'ishihara'
+
+    sim_hits = kb.search('simlator', limit=3)
+    assert sim_hits and sim_hits[0]['id'] == 'simulation'
+
+    glasses_hits = kb.search('can special glasses cure red green blindness?', limit=3)
+    assert glasses_hits
+    assert any(c['id'] in {'treatment', 'types'} for c in glasses_hits)
+    assert len(glasses_hits) <= 2
+
+    called = []
+    def _fake_run_agent(message, history, user_id, personal_allowed, cfg, page=''):
+        called.append((message, page))
+        return {
+            'message': 'Could you clarify what part of screening you want help with?',
+            'disclaimer': 'Educational screening guidance only — not a medical diagnosis.',
+            'cards': [],
+            'suggestions': [],
+            'source_version': '1.0',
+            'conversation_id': 'c1',
+            'personal_used': False,
+        }, {'provider': 'gemini', 'fallback': False, 'tokens': 10, 'milliseconds': 5, 'tools': ['respond']}
+
+    monkeypatch.setattr('agent.service.run_agent', _fake_run_agent)
+    route_res = post(agent_client,
+        message='what do you think about that weird bluish tint?',
+        page='/mosaic',
+    )
+    assert route_res.status_code == 200
+    assert called == [('what do you think about that weird bluish tint?', 'mosaic')]

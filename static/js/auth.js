@@ -356,7 +356,9 @@
       });
     }
 
-    if (authRoot.dataset.hasError === "1") {
+    if (authRoot.dataset.preserveStep3 === "1") {
+      setStep(3);
+    } else if (authRoot.dataset.hasError === "1") {
       setStep(1);
     }
   });

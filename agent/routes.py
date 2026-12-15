@@ -142,8 +142,10 @@ def register_agent(app, limiter):
             return error("Assistant paused during screening. Finish the screening, or end it from the assistant controls on another page.", 409)
         data = request.get_json(silent=True)
         expected = {"message", "conversation", "consent", "adult", "personal"}
-        if not isinstance(data, dict) or set(data) != expected:
+        if not isinstance(data, dict) or not expected.issubset(data) or not set(data) <= (expected | {"page"}):
             return error("Invalid chat request.", 400)
+        if "page" in data and (not isinstance(data["page"], str) or len(data["page"]) > 80):
+            return error("Invalid page context.", 400)
         if any(type(data[k]) is not bool for k in ("consent", "adult", "personal")):
             return error("Invalid consent settings.", 400)
         if not data["consent"] or not data["adult"]:
@@ -164,11 +166,13 @@ def register_agent(app, limiter):
             conversation.lock.release()
             return error("The assistant is busy. Please try again shortly.", 503)
         try:
-            from .service import AgentFailure, run_agent
+            from .service import AgentFailure, normalize_page, run_agent
             from .fallback import run_fallback
 
-            local_result, local_metrics = run_fallback(data["message"], identity[1], data["personal"], conversation.history)
-            local_only = local_metrics["tools"] != ["fallback_knowledge"]
+            page_key = normalize_page(data.get("page", ""))
+            local_result, local_metrics = run_fallback(data["message"], identity[1], data["personal"], conversation.history, page=page_key)
+            deterministic_tools = {"fallback_urgent", "fallback_integrity", "fallback_greeting", "fallback_page_context"}
+            local_only = any(t in deterministic_tools or t.startswith(("fallback_screening:", "fallback_navigate:")) for t in local_metrics["tools"])
             if fallback_ready() or local_only:
                 result, metrics = local_result, local_metrics
                 state.record(fallback=True)
@@ -188,9 +192,11 @@ def register_agent(app, limiter):
                         config["AGENT_PRE_RETRIEVED"] = True
                         config["_AGENT_RESERVE"] = lambda tokens, neurons: state.reserve(
                             min(app.config["AGENT_DAILY_CAP"], 150), rpm_cap=min(rpm_cap, 6),
-                            token_cap=min(token_cap, 250000), neuron_cap=min(neuron_cap, 9000),
+                            token_cap=min(token_cap, 250000),
+                            neuron_cap=min(neuron_cap, 9000) if neuron_cap is not None else None,
                             tokens=tokens, neurons=neurons)
-                        result, metrics = run_agent(data["message"], list(conversation.history), identity[1], data["personal"], config)
+                        kwargs = {"page": page_key} if page_key else {}
+                        result, metrics = run_agent(data["message"], list(conversation.history), identity[1], data["personal"], config, **kwargs)
                         state.record(tokens=metrics["tokens"], neurons=metrics.get("neurons", 0.0), reserved=True)
                     except Exception as exc:
                         is_provider_err = isinstance(exc, (AgentFailure, TimeoutError, ConnectionError, OSError)) or (

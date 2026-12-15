@@ -151,11 +151,22 @@ def register_auth_routes(app, limiter) -> None:
                 ), 400
 
             pw_err = _validate_password(password, username=username, email=email)
+            step3_ctx = {
+                "preserve_step3": bool(token),
+                "form_data": {
+                    "name": name,
+                    "username": username,
+                    "email": email,
+                    "age": raw_age or "",
+                    "gender": gender,
+                    "otp_token": token,
+                },
+            }
             if pw_err:
-                return render_template("signup.html", error=pw_err), 400
+                return render_template("signup.html", error=pw_err, **step3_ctx), 400
             if password != password2:
                 return render_template(
-                    "signup.html", error="Passwords do not match."
+                    "signup.html", error="Passwords do not match.", **step3_ctx
                 ), 400
 
             if not _consume_verified_token(email, "signup", token, "otp_verified"):
@@ -256,13 +267,11 @@ def register_auth_routes(app, limiter) -> None:
                     "UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = %s",
                     (user_row["id"],),
                 )
-                conn.execute("DELETE FROM login_attempts WHERE ip = %s", (ip_addr,))
 
                 last_guest_id = session.get("guest_test_id")
                 guest_ids = list(session.get("guest_test_ids") or [])
                 if last_guest_id is not None:
                     guest_ids.append(last_guest_id)
-                pending_download = session.get("pending_download")
 
                 session.clear()
                 session.permanent = True
@@ -279,17 +288,6 @@ def register_auth_routes(app, limiter) -> None:
                         )
 
             logger.info("User logged in: user_id=%s", user_row["id"])
-
-            if isinstance(pending_download, dict):
-                ep = pending_download.get("endpoint")
-                rid = pending_download.get("id")
-                if rid is None and isinstance(last_guest_id, int) and not isinstance(last_guest_id, bool):
-                    rid = last_guest_id
-                if ep in ALLOWED_DOWNLOAD_ENDPOINTS and (
-                    rid is None or (isinstance(rid, int) and not isinstance(rid, bool))
-                ):
-                    session["auto_download"] = {"endpoint": ep, "id": rid}
-
             return redirect(url_for("dashboard"))
 
         return render_template("login.html")
@@ -312,7 +310,15 @@ def register_auth_routes(app, limiter) -> None:
                 return render_template(
                     "forgot_password.html", error="Missing or invalid fields."
                 ), 400
-            pw_err = _validate_password(password, email=email)
+            with get_db() as conn:
+                user_row = conn.execute(
+                    "SELECT username FROM users WHERE email = %s", (email,)
+                ).fetchone()
+            pw_err = _validate_password(
+                password,
+                username=(user_row["username"] if user_row else ""),
+                email=email,
+            )
             if pw_err:
                 return render_template("forgot_password.html", error=pw_err), 400
             if password != password2:

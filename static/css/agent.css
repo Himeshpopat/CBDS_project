@@ -72,6 +72,7 @@
 @media (prefers-reduced-motion: reduce) { #cv-agent * { transition: none !important; animation: none !important; } }
 @media (max-width: 480px) {
   #cv-agent { right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); }
+  #cv-agent[data-screening="true"] { display: none !important; }
   #cv-agent #cv-agent-launch { width: 52px; height: 52px; }
   #cv-agent .cv-agent-emblem { width: 28px; height: 28px; }
   #cv-agent .cv-agent-welcome { right: 0; bottom: 62px; max-width: calc(100vw - 24px); padding: 6px 9px 6px 12px; border-radius: 14px; border-width: 1px; }

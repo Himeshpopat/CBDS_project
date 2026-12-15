@@ -180,10 +180,12 @@ SENSITIVE_PATH_PREFIXES = (
     "/forgot-password",
     "/reports",
     "/report/",
+    "/unified-report",
     "/result",
     "/download-",
     "/account/",
 )
+PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
 
 # ---------------------------------------------------------------------------
 # Lightweight privacy-safe error monitoring state

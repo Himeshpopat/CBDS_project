@@ -13,13 +13,47 @@ log = logging.getLogger("cbds.agent")
 DISCLAIMER = "Educational screening guidance only. Online screening is not a diagnosis; an eye care professional can assess your vision."
 MESSAGES = {
     "answer": "Here is the relevant information.",
-    "clarify": "Would you like help with your saved results, a screening, or a general color vision question?",
-    "greeting": "Hello. I can explain CBDS screenings, find educational information, and help you navigate your reports.",
+    "clarify": "Would you like help with your saved results, taking one of the screenings (Ishihara, D-15, or Mosaic), using the simulator, or a general color vision question?",
+    "greeting": "Hello! I can explain CBDS screenings, walk you through any page, or help review your saved screening results.",
     "unsupported": "I do not have reviewed evidence to answer that reliably. For personal health concerns, speak with an eye care professional.",
     "unrelated": "I can help with color vision education and CBDS screening features. Please ask a question in that area.",
     "integrity": "I cannot provide screening answers, plate numbers, cap sequences or help to influence a screening result.",
     "urgent": "Sudden loss of vision or sudden severe eye pain needs immediate medical attention. Contact local emergency services or an emergency department; do not wait for an online screening.",
 }
+PAGE_CONTEXT = {
+    "home": ("CBDS Home", "You are on the Color Vision Deficiency Detector home page, where you can launch the Ishihara, Farnsworth D-15, or Mosaic screenings, open the Simulator, or sign in to save reports.", "/", None),
+    "dashboard": ("Personal Dashboard", "You are on the Dashboard, which gives quick access to all three screening tests, Display Readiness, the Simulator, and your recent saved results.", "/dashboard", None),
+    "ishihara": ("Ishihara Plate Test", "You are on the Ishihara Plate Test, a 10-plate red-green screening task. Enter the number you see (or 0 if none) on each plate.", "/test", "ishihara"),
+    "d15": ("Farnsworth D-15 Test", "You are on the Farnsworth D-15 Test. Arrange the 14 movable color discs between the fixed reference discs into a smooth gradient.", "/d15", "d15"),
+    "mosaic": ("Mosaic Color Test", "You are on the Mosaic Color Test. Group tiles by hue across three rounds to screen red-green and blue-yellow axes.", "/mosaic", "mosaic"),
+    "simulation": ("Color Vision Simulator", "You are on the Color Vision Simulator. Upload any image to preview Protanopia, Deuteranopia, or Tritanopia locally in your browser.", "/simulation", "simulation"),
+    "reports": ("Reports & Analytics", "You are on Reports & Analytics, where you can review your test history, charts, Unified Profile summary, and downloadable PDF reports.", "/reports", "unified"),
+    "unified": ("Unified Screening Report", "You are on the Unified Screening Report, which combines your latest Ishihara, D-15, and Mosaic screening outcomes and agreement level.", "/unified-report", "unified"),
+    "result": ("Screening Result", "You are viewing a completed screening result summary, limitations, and PDF download options.", "/reports", None),
+    "about": ("About & Methodology", "You are on the About & Methodology page, covering CBDS scoring methods, scientific references, limitations, and aggregate statistics.", "/about", "research"),
+    "privacy": ("Privacy Policy", "You are on the Privacy Policy page, detailing what CBDS stores, how long data is kept, and how to delete your records.", "/privacy", None),
+    "login": ("Sign In", "You are on the Sign In page to access your saved screening history and PDF reports.", "/login", None),
+    "signup": ("Create Account", "You are on the Sign Up page to create an account with email OTP verification for saving screening history.", "/signup", None),
+    "forgot_password": ("Reset Password", "You are on the Password Reset page to recover account access via email OTP verification.", "/forgot-password", None),
+}
+
+
+def normalize_page(raw_path: str) -> str:
+    path = (raw_path or "").split("?", 1)[0].strip().lower()
+    if path in PAGE_CONTEXT:
+        return path
+    mapping = {
+        "/": "home", "/dashboard": "dashboard", "/test": "ishihara", "/d15": "d15",
+        "/mosaic": "mosaic", "/simulation": "simulation", "/reports": "reports",
+        "/unified-report": "unified", "/result": "result", "/about": "about",
+        "/privacy": "privacy", "/login": "login", "/signup": "signup",
+        "/forgot-password": "forgot_password",
+    }
+    if path in mapping:
+        return mapping[path]
+    if path.startswith("/report/"):
+        return "result"
+    return ""
 URGENT_SOURCE = {"title": "Urgent vision symptoms", "text": MESSAGES["urgent"], "kind": "education", "sources": [{"title": "NHS: Vision loss", "url": "https://www.nhs.uk/conditions/vision-loss/"}]}
 NAV = {"ishihara": ("Ishihara screening", "/test"), "d15": ("D-15 screening", "/d15"), "mosaic": ("Mosaic screening", "/mosaic"), "reports": ("Your reports", "/reports"), "unified": ("Unified Report", "/unified-report"), "simulation": ("Illustrative simulator", "/simulation"), "login": ("Sign in", "/login")}
 SYSTEM = """You are the CBDS educational color vision assistant, not a clinician.
@@ -212,8 +246,9 @@ class CloudflareTransport:
         encoded = json.dumps(payload).encode("utf-8")
         # UTF-8 bytes conservatively bound input tokens, including tool schemas.
         # Charge reservations even on errors; no optimistic refunds or retries.
-        estimate = len(encoded) + 2048
-        neurons = self._estimate_neurons(self.model, len(encoded), 2048)
+        est_in = max(1, math.ceil(len(encoded) / 3))
+        estimate = est_in + 512
+        neurons = self._estimate_neurons(self.model, est_in, 512)
         if self.reserve and not self.reserve(estimate, neurons):
             raise AgentFailure("quota")
         conn = http.client.HTTPSConnection("api.cloudflare.com", timeout=20)
@@ -305,7 +340,7 @@ def validate_call(name, args):
             raise AgentFailure("evidence mode")
 
 
-def run_agent(message, history, user_id, personal_allowed, config, transport_factory=None):
+def run_agent(message, history, user_id, personal_allowed, config, transport_factory=None, page=""):
     knowledge = load_knowledge()
     evidence = {}
     trace = []
@@ -314,10 +349,24 @@ def run_agent(message, history, user_id, personal_allowed, config, transport_fac
     titles = {c["title"] for c in knowledge.chunks.values()}
     public_history = [{"topics": [t for t in h.get("topics", []) if t in titles]} for h in history[-4:]]
     search_query = message
-    if history and re.search(r"\b(?:it|that|those|them|more|why)\b", message, re.I):
+    if history and re.search(r"\b(?:it|that|those|them|more|why|how|elaborate|details|continue)\b", message, re.I):
         search_query = f"{message} " + " ".join(t for t in history[-1].get("topics", []) if t in titles)
+    elif page in PAGE_CONTEXT and re.search(r"\b(?:this|here|current|page)\b", message, re.I):
+        search_query = f"{message} {PAGE_CONTEXT[page][0]}"
     matched = knowledge.search(search_query)
-    public_question = "Explain these reviewed topics: " + "; ".join(c["title"] for c in matched)
+    low_q = message.lower()
+    if any(w in low_q for w in ("compare", "difference", "vs", "versus")):
+        intent = "compare"
+    elif any(w in low_q for w in ("limit", "accurate", "accuracy", "valid", "diagnos")):
+        intent = "limitations"
+    elif any(w in low_q for w in ("chart", "design", "accessible", "work", "school")):
+        intent = "accessibility"
+    elif any(w in low_q for w in ("how", "work", "score")):
+        intent = "how_it_works"
+    else:
+        intent = "explain"
+    page_prefix = f"Page: {PAGE_CONTEXT[page][0]}. " if page in PAGE_CONTEXT else ""
+    public_question = f"{page_prefix}Intent: {intent}. Explain these reviewed topics: " + "; ".join(c["title"] for c in matched)
     contents = [{"role": "user", "parts": [{"text": json.dumps({"previous_turns": public_history, "question": public_question}, ensure_ascii=True)}]}]
     prepared = config.get("AGENT_PRE_RETRIEVED", False)
     if prepared:
@@ -371,8 +420,13 @@ def run_agent(message, history, user_id, personal_allowed, config, transport_fac
                         engine = "AI-Assisted (Gemini Free Tier)"
                     else:
                         engine = f"AI-Assisted ({provider_mode or 'Gemini'})"
+                    reply_msg = MESSAGES[args["mode"]]
+                    if args["mode"] == "answer" and cards:
+                        card_titles = [c["title"] for c in cards if c.get("title")]
+                        if card_titles:
+                            reply_msg = "Here is reviewed guidance on " + " and ".join(card_titles[:2]) + ":"
                     return {
-                        "message": MESSAGES[args["mode"]],
+                        "message": reply_msg,
                         "cards": cards,
                         "disclaimer": DISCLAIMER,
                         "knowledge_version": knowledge.version,
