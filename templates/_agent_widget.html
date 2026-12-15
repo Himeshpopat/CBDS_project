@@ -1,26 +1,63 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/agent.css') }}">
 <aside id="cv-agent" aria-label="Color vision assistant" data-csrf="{{ csrf_token() }}" data-binding="{{ session.get('agent_session', '') }}" data-screening="{{ 'true' if agent_screening_page else 'false' }}">
+  <div id="cv-agent-welcome" class="cv-agent-welcome" role="status" hidden>
+    <button id="cv-agent-welcome-open" type="button">Hello! How can I help you?</button>
+    <button id="cv-agent-welcome-close" type="button" aria-label="Dismiss welcome message">&#215;</button>
+  </div>
   <button id="cv-agent-launch" type="button" aria-label="Open color vision assistant" aria-expanded="false" aria-controls="cv-agent-panel" {% if agent_screening_page %}disabled title="Assistant paused during screening"{% endif %}>
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-8 8H5l-3 2v-10a9 9 0 0 1 18 0Z"/><path d="M7 11h10M7 15h6"/></svg>
+    <svg class="cv-agent-emblem" width="38" height="38" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <defs><g id="cv-bot" stroke-linecap="round"><path d="M14 3.5v2.5" stroke="#fbbf24" stroke-width="1.8"/><circle cx="14" cy="2.6" r="1.4" fill="#fbbf24"/><rect x="4.5" y="7" width="19" height="15" rx="6" stroke="currentColor" stroke-width="1.8" fill="#0f172a"/><rect x="7.5" y="10.2" width="13" height="7" rx="3.5" fill="#172554" stroke="#60a5fa" stroke-width="1.2"/><circle cx="11.2" cy="13.7" r="1.6" fill="#38bdf8"/><circle cx="16.8" cy="13.7" r="1.6" fill="#fbbf24"/><path d="M10.8 19.4h6.4" stroke="currentColor" stroke-width="1.5"/><path d="M2.5 13v3M25.5 13v3" stroke="#60a5fa" stroke-width="1.8"/></g></defs>
+      <use href="#cv-bot"/>
+    </svg>
   </button>
   <section id="cv-agent-panel" role="dialog" aria-labelledby="cv-agent-title" hidden>
-    <header class="cv-agent-header"><div><strong id="cv-agent-title">Color vision assistant</strong><small>Evidence-based education</small></div><button id="cv-agent-close" type="button" aria-label="Close assistant">&#215;</button></header>
+    <header class="cv-agent-header">
+      <div class="cv-agent-brand">
+        <span class="cv-agent-avatar" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 28 28" fill="none"><use href="#cv-bot"/></svg>
+        </span>
+        <div>
+          <strong id="cv-agent-title">Color Vision Assistant</strong>
+          <small id="cv-agent-subtitle">Verified screening guidance</small>
+        </div>
+      </div>
+      <button id="cv-agent-close" type="button" aria-label="Close assistant">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </header>
     <div class="cv-agent-body">
-      <details id="cv-agent-privacy" open><summary>Privacy &amp; permissions</summary>
-        <p>Your messages and recent conversation context are sent to Google's configured AI service. Do not enter names, contact details, credentials or medical records. Saved screening findings stay on this server. AI selects reviewed explanations; it does not diagnose.</p>
-        <p>Chat is held in server memory for up to 30 minutes of inactivity (cleanup within a further minute). Clear chat deletes that state; provider retention follows your deployment's Google agreement. Reloading clears this visible conversation.</p>
-        <label><input id="cv-agent-adult" type="checkbox"> I am 18 or older.</label>
-        <label><input id="cv-agent-consent" type="checkbox"> I agree to this processing of my messages.</label>
-        <label><input id="cv-agent-personal" type="checkbox"> Allow local access to my saved screening summaries.</label>
-      </details>
-      <div id="cv-agent-log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation"></div>
-      <div class="cv-agent-suggestions" aria-label="Suggested questions"><button type="button" data-question="Explain my latest screening results">My results</button><button type="button" data-question="How can I make charts accessible without color?">Accessible charts</button><button type="button" data-question="What are the limitations of online screening?">Screening limits</button></div>
+      <section id="cv-agent-privacy" aria-label="Privacy and permissions">
+        <strong class="cv-agent-p-title">Privacy &amp; permissions</strong>
+        <p class="cv-agent-disclosure">Questions and recent context go to our AI provider unless offline fallback is active. Never share personal or medical records. Saved results stay local, never diagnose, and expire after 30 minutes.</p>
+        <div class="cv-agent-checks">
+          <label><input id="cv-agent-adult" type="checkbox"><span>I am 18 or older. <em class="cv-req">Required</em></span></label>
+          <label><input id="cv-agent-consent" type="checkbox"><span>I agree to message processing. <em class="cv-req">Required</em></span></label>
+          <label><input id="cv-agent-personal" type="checkbox"><span>Allow local access to my saved screening summaries.</span></label>
+        </div>
+        <button id="cv-agent-accept" type="button">Continue to Chat</button>
+      </section>
+      <div id="cv-agent-empty" class="cv-agent-empty" hidden>
+        <p class="cv-agent-empty-title">How can I help today?</p>
+        <p class="cv-agent-empty-sub">Ask about saved results, color accessibility, or how our tests work.</p>
+        <div class="cv-agent-suggestions" aria-label="Suggested questions">
+          <button type="button" data-question="Explain my latest screening results">My results</button>
+          <button type="button" data-question="How can I make charts accessible without color?">Accessible charts</button>
+        </div>
+      </div>
+      <div id="cv-agent-log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation" hidden></div>
       <p id="cv-agent-status" role="status"></p>
-      <button id="cv-agent-end" type="button" hidden>End unfinished screening to chat</button>
-      <p id="cv-agent-end-note" hidden>This discards the active screening session. Reload that screening to start again.</p>
+      <div id="cv-agent-pause-box" class="cv-agent-pause" hidden>
+        <button id="cv-agent-end" type="button" hidden>End unfinished screening to chat</button>
+        <p id="cv-agent-end-note" hidden>This discards the active screening session. Reload that screening to start again.</p>
+      </div>
     </div>
-    <form id="cv-agent-form"><label for="cv-agent-input" class="sr-only">Your question</label><textarea id="cv-agent-input" maxlength="1000" rows="2" placeholder="Ask about color vision…" required></textarea><button id="cv-agent-send" type="submit">Send</button></form>
-    <div class="cv-agent-controls"><button id="cv-agent-clear" type="button">Clear chat &amp; permissions</button><span>Screening guidance, not diagnosis</span></div>
+    <form id="cv-agent-form" hidden>
+      <textarea id="cv-agent-input" aria-label="Your question" maxlength="1000" rows="1" placeholder="Ask a question…" required></textarea>
+      <button id="cv-agent-send" type="submit">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.2 8 13.8 2.4 10.6 13.6 8.2 9.2 2.2 8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <span>Send</span>
+      </button>
+    </form>
   </section>
 </aside>
 <script src="{{ url_for('static', filename='js/agent.js') }}" defer></script>

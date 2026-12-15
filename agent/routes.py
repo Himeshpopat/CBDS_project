@@ -153,7 +153,6 @@ def register_agent(app, limiter):
             conversation.lock.release()
             return error("The assistant is busy. Please try again shortly.", 503)
         try:
-            from google.genai.errors import APIError
             from .service import AgentFailure, run_agent, redact
             from .fallback import run_fallback
 
@@ -174,7 +173,12 @@ def register_agent(app, limiter):
                     try:
                         result, metrics = run_agent(data["message"], list(conversation.history), identity[1], data["personal"], app.config)
                         state.record(tokens=metrics["tokens"], neurons=metrics.get("neurons", 0.0))
-                    except (AgentFailure, APIError, TimeoutError, ConnectionError, OSError):
+                    except Exception as exc:
+                        is_provider_err = isinstance(exc, (AgentFailure, TimeoutError, ConnectionError, OSError)) or (
+                            exc.__class__.__module__.startswith("google.genai.")
+                        )
+                        if not is_provider_err:
+                            raise
                         state.record(failed=True)
                         app.logger.warning("agent_provider_fallback")
                         if not app.config.get("AGENT_FALLBACK_ON_ERROR"):
