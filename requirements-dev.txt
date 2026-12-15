@@ -3,3 +3,4 @@ playwright==1.66.0
 Pillow>=12.0,<14
 bandit>=1.8,<2
 pip-audit>=2.9,<3
+google-genai==3.9.0
