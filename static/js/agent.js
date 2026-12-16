@@ -108,8 +108,7 @@
 
   function render(result) {
     clearThinking();
-    const isFb = result.source_mode === 'fallback';
-    const box = turn('Assistant', result.message, isFb ? 'is-fallback' : '');
+    const box = turn('Assistant', result.message, result.source_mode === 'fallback' ? 'is-fallback' : '');
     if (result.engine_label) box.dataset.engine = result.engine_label;
     for (const card of result.cards || []) {
       const section = document.createElement('div'); section.className = 'cv-agent-card';
@@ -130,7 +129,6 @@
       if (links.children.length) section.append(links);
       box.append(section);
     }
-    paragraph(box, isFb ? result.disclaimer + ' (Offline fallback)' : result.disclaimer, 'cv-agent-disclaimer');
     box.scrollIntoView({ block: 'nearest' });
   }
 

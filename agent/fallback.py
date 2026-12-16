@@ -134,8 +134,7 @@ def run_fallback(message: str, user_id, personal_allowed: bool, history=None, pa
     if found:
         tools.append("fallback_knowledge")
         cards = [kb.card(chunk["id"]) for chunk in found]
-        titles = " and ".join(c["title"] for c in cards[:2])
-        return _pack("answer", cards, kb.version, start, tools, custom_message=f"Here is reviewed guidance on {titles}:")
+        return _pack("answer", cards, kb.version, start, tools, custom_message="Here is reviewed guidance:")
 
     if _DOMAIN_HINT_RE.search(q):
         return _pack("unsupported", [], kb.version, start, ["fallback_unsupported"])

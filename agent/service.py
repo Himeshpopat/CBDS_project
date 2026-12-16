@@ -422,9 +422,7 @@ def run_agent(message, history, user_id, personal_allowed, config, transport_fac
                         engine = f"AI-Assisted ({provider_mode or 'Gemini'})"
                     reply_msg = MESSAGES[args["mode"]]
                     if args["mode"] == "answer" and cards:
-                        card_titles = [c["title"] for c in cards if c.get("title")]
-                        if card_titles:
-                            reply_msg = "Here is reviewed guidance on " + " and ".join(card_titles[:2]) + ":"
+                        reply_msg = "Here is reviewed guidance:"
                     return {
                         "message": reply_msg,
                         "cards": cards,

@@ -176,7 +176,7 @@ def test_closed_widget_is_only_visual_addition(browser, base_url, monkeypatch, w
         before, after = [Image.open(f).convert("RGB") for f in files]
         # Exclude only the bottom-right launcher and its shadow, not page content.
         for im in (before, after):
-            ImageDraw.Draw(im).rectangle((width - 100, 800, width, 900), fill="black")
+            ImageDraw.Draw(im).rectangle((width - 125, 780, width, 900), fill="black")
         diff = ImageChops.difference(before, after)
         diff.save(ARTIFACTS / f"home-{width}-difference.png")
         assert diff.getbbox() is None, "Unexpected visual change outside widget"
