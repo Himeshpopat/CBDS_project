@@ -9,7 +9,7 @@
     .ur-alert { padding: 14px 18px; border-radius: 14px; margin-bottom: 20px; text-align: left; font-size: 13.5px; line-height: 1.5; background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.35); color: #fde68a; }
     .ur-mods-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-bottom: 24px; }
     .ur-mod-card { padding: 22px 20px; border-radius: 18px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
-    .ur-mod-card h3 { margin: 0; font-size: 15px; color: #ffc83c; text-transform: uppercase; letter-spacing: 0.6px; }
+    .ur-mod-card h2 { margin: 0; font-size: 15px; color: #ffc83c; text-transform: uppercase; letter-spacing: 0.6px; }
     .ur-mod-score { font-size: 1.55em; font-weight: 800; color: #fff; margin: 2px 0; }
     .ur-mod-diag { font-size: 13.5px; color: rgba(255, 255, 255, 0.86); line-height: 1.45; margin: 0; }
     .ur-mod-foot { font-size: 12px; color: rgba(255, 255, 255, 0.6); padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
@@ -36,7 +36,7 @@
         .ur-alert { padding: 12px 14px; font-size: 13px; border-radius: 12px; margin-bottom: 14px; }
         .ur-mod-card { padding: 16px 15px; border-radius: 16px; gap: 10px; }
         .ur-mod-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-        .ur-mod-card h3 { font-size: 13.5px; }
+        .ur-mod-card h2 { font-size: 13.5px; }
         .ur-mod-score { font-size: 1.2rem; margin: 0; white-space: nowrap; }
         .ur-mod-diag { font-size: 13.5px; line-height: 1.45; margin-top: 6px; }
         .ur-mod-foot { font-size: 12px; padding-top: 9px; line-height: 1.45; }

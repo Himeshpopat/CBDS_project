@@ -80,7 +80,7 @@ SYNONYMS = {
     "study": "research",
     "paper": "research",
 }
-REVIEWED_SHA256 = "b29086d2c1e0c3f4e672c916207fe6d434d1e0386336bb67ad9197ce4b75a101"
+REVIEWED_SHA256 = "25b622bd7389cc3bd893310a5e6f9dc444fc1b57483c1c1a87074585d26774bc"
 
 
 def tokens(text):

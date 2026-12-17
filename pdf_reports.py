@@ -29,6 +29,7 @@ def _escape_pdf_text(value: object) -> str:
 def build_pdf_buffer(report: dict, user_info: dict | None = None) -> io.BytesIO:
     """Render a structured color vision screening PDF report into an in-memory BytesIO buffer."""
     from reportlab.lib import colors
+    from reportlab.lib.enums import TA_JUSTIFY
     from reportlab.lib.pagesizes import letter
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import inch
@@ -142,6 +143,11 @@ def build_pdf_buffer(report: dict, user_info: dict | None = None) -> io.BytesIO:
         fontSize=8.8,
         leading=12.5,
         textColor=TEXT_MUTED,
+    )
+    justified_style = ParagraphStyle(
+        "Justified",
+        parent=advisory_style,
+        alignment=TA_JUSTIFY,
     )
 
     story = []
@@ -492,7 +498,7 @@ def build_pdf_buffer(report: dict, user_info: dict | None = None) -> io.BytesIO:
             ["Agreement Level", str(prof.get("agreement_level", "-"))],
             ["Modalities Completed", f"{prof.get('completed_count', 0)} / 3"],
             ["Valid Modalities", f"{prof.get('valid_count', 0)} / {prof.get('completed_count', 0)}"],
-            ["Screening Summary", Paragraph(_escape_pdf_text(prof.get("clinical_explanation", "")), advisory_style)],
+            ["Screening Summary", Paragraph(_escape_pdf_text(prof.get("clinical_explanation", "")), justified_style)],
         ]
         if prof.get("missing_tests"):
             synth_rows.append(["Remaining Modalities", ", ".join(prof["missing_tests"])])
@@ -541,7 +547,7 @@ def build_pdf_buffer(report: dict, user_info: dict | None = None) -> io.BytesIO:
                     "Screen brightness, ambient lighting, and display calibration influence results. "
                     "This report is not a medical diagnosis; for formal clinical evaluation or occupational "
                     "certification, consult a licensed optometrist or ophthalmologist.",
-                    advisory_style,
+                    justified_style,
                 )
             ]
         ],

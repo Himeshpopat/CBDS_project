@@ -1,4 +1,4 @@
-#cv-agent { --s: #eef2f7; --b: #cbd5e1; --t: #334155; position: fixed; right: max(24px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); z-index: 900; font: 500 14.5px/1.55 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif; text-align: left; color: #0f172a; }
+#cv-agent { --s: #eef2f7; --b: #cbd5e1; --t: #334155; position: fixed; right: max(24px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); z-index: 900; font: 500 14.5px/1.55 system-ui, -apple-system, sans-serif; text-align: left; color: #0f172a; }
 #cv-agent *, #cv-agent *::before, #cv-agent *::after { box-sizing: border-box; }
 #cv-agent [hidden], #cv-agent-log:empty, #cv-agent-status:empty { display: none !important; }
 #cv-agent button { font: inherit; cursor: pointer; color: #0f172a; background: #fff; border: 1px solid var(--b); border-radius: 10px; padding: 7px 12px; margin: 0; min-height: 36px; box-shadow: none; transform: none; transition: background-color .15s, border-color .15s, transform .15s; }
